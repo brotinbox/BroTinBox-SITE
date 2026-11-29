@@ -137,6 +137,10 @@ export async function quoteCart(cart: Cart, userId: string | null, opts: QuoteOp
   const dates = [...new Map(cart.days.map((d) => [d.date, d])).values()].sort((a, b) => a.date.localeCompare(b.date));
   const oneDay = cart.type === 'trial' || cart.type === 'single';
   if (oneDay && dates.length !== 1) throw new CheckoutError(cart.type === 'trial' ? 'A trial is for one day.' : 'A single box is for one day.');
+  // The trial is one box (lunch or dinner). Staff can still enter a 2-box trial by hand.
+  if (cart.type === 'trial' && cart.mealsPerDay === 2 && opts.source !== 'admin') {
+    throw new CheckoutError('The trial is one box. Pick lunch or dinner.');
+  }
   // Weekly/monthly per-meal prices only apply to full-length plans.
   const minDays = MIN_PLAN_DAYS[cart.type];
   if (!oneDay && dates.length < minDays) {

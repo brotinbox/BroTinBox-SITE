@@ -1,5 +1,6 @@
 'use server';
 
+import { after } from 'next/server';
 import { markLeadOrdered } from '@/lib/leads';
 import { z } from 'zod';
 import { getSupabaseServer } from '@/lib/supabase/server';
@@ -148,11 +149,11 @@ export async function placeOrder(input: Cart): Promise<PlaceOrderResult> {
         .eq('id', me.userId).eq('whatsapp_offers_opt_in', false);
     }
 
-    // Fire Telegram order notification asynchronously (best effort)
+    // Telegram alert after the response; after() keeps the function alive until it's sent.
     markLeadOrdered(me.userId, order.id).catch(() => {});
-    notifyOrderPlaced(order.id).catch((err) => {
+    after(() => notifyOrderPlaced(order.id).catch((err) => {
       console.error('[Order] Telegram notify error:', err);
-    });
+    }));
 
     const { data: paySetting } = await db.from('site_settings').select('value').eq('key', 'payment').maybeSingle();
     const payOnline = (paySetting?.value as { mode?: string } | null)?.mode === 'cashfree' && (await isCashfreeConfigured());

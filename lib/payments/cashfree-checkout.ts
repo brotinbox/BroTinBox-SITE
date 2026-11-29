@@ -1,4 +1,5 @@
 import 'server-only';
+import { after } from 'next/server';
 import { getSupabaseService } from '@/lib/supabase/admin';
 import { CashfreeError, createOrder, getOrder, getOrderPayments, type CfOrder, type CfPayment } from '@/lib/cashfree';
 import { notifyOrderPaid } from '@/lib/notifications/telegram';
@@ -144,9 +145,36 @@ export async function syncOrderFromCashfree(orderId: string): Promise<SyncState>
       p_raw: success as unknown as Json,
     });
     if (error) throw error;
-    notifyOrderPaid(o.id).catch((err) => console.error('[Cashfree] Telegram notify error:', err));
+    // after(): Vercel keeps the function alive until the message is sent. A bare
+    // un-awaited call was cut off when the webhook answered (BB-24017, 29 Nov 2026).
+    after(() => notifyPaidOnce(o.id));
     return 'paid';
   }
   if (payments.some((p) => p.payment_status === 'PENDING')) return 'pending';
   return payments.some((p) => ATTEMPT_STATUS[p.payment_status]) ? 'failed' : 'none';
+}
+
+/**
+ * The webhook and the customer's return page can both confirm the same
+ * payment at once; only the first one to claim the order sends the PAID alert.
+ */
+async function notifyPaidOnce(orderId: string) {
+  const db = getSupabaseService();
+  try {
+    const { data: row } = await db.from('orders').select('metadata').eq('id', orderId).maybeSingle();
+    const meta = (row?.metadata ?? {}) as Record<string, Json>;
+    if (meta.paid_notified_at) return;
+    const { data: claimed } = await db.from('orders')
+      .update({ metadata: { ...meta, paid_notified_at: new Date().toISOString() } })
+      .eq('id', orderId).filter('metadata->paid_notified_at', 'is', null)
+      .select('id');
+    if (!claimed?.length) return;
+    const sent = await notifyOrderPaid(orderId);
+    if (!sent) {
+      // Let the next sync (staff Re-check, a webhook retry) try again.
+      await db.from('orders').update({ metadata: meta }).eq('id', orderId);
+    }
+  } catch (err) {
+    console.error('[Cashfree] Telegram notify error:', err);
+  }
 }

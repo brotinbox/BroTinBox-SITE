@@ -10,7 +10,7 @@ import { toDbDiet } from '@/lib/checkout/submit';
 import { loadDraft, saveDraft } from '@/lib/checkout/draft';
 import { SLOT_TIME, g1 } from '@/lib/meal-display';
 import { DietMark } from '@/components/trial/DietMark';
-import { BoxContents, BoxSizeSection, DayChip, FlowBar, FlowShell, OptionCard, Section, Segmented } from '@/components/flow/FlowUI';
+import { BoxContents, BoxSizeSection, DayChip, FlowBar, FlowShell, OptionCard, Section } from '@/components/flow/FlowUI';
 import { pricingFor } from '@/lib/pricing';
 import { boxView, type BoxSize } from '@/lib/lite-box';
 import { getTrialSeats, type TrialSeats } from '@/lib/checkout/actions';
@@ -19,7 +19,7 @@ const FEW = 3; // same as FEW_SEATS in lib/capacity.ts
 
 /**
  * Trial box: 2 steps, then the one-page checkout (address, sides & juices, pay).
- *  1. Build your box: diet, meals a day, day, time
+ *  1. Build your box: diet, day, time (one box: lunch or dinner)
  *  2. Your box: what's inside, weighed
  */
 export function DailyTrialStepModal() {
@@ -33,12 +33,10 @@ export function DailyTrialStepModal() {
 
   const [step, setStep] = useState<1 | 2>(1);
   const [diet, setDiet] = useState<DietType>('non-veg');
-  const [mealsPerDay, setMealsPerDay] = useState<1 | 2>(1);
   const [boxSizeChoice, setBoxSize] = useState<BoxSize>('regular');
   // Lite only while it's on sale (a stale draft can't keep it).
   const boxSize: BoxSize = PRICING.lite ? boxSizeChoice : 'regular';
   const [mealSlot, setMealSlot] = useState<MealSlot>('lunch');
-  const [viewSlot, setViewSlot] = useState<'lunch' | 'dinner'>('lunch');
 
   // Look a week ahead so fully booked days can roll over to the next open ones.
   const bookableDays = useMemo(() => getNextBookableDays(6), []);
@@ -56,22 +54,20 @@ export function DailyTrialStepModal() {
   }, [bookableDays]);
   const left = (date: string, s: 'lunch' | 'dinner') => seats?.[date]?.[s];
   const isFull = (date: string, s: 'lunch' | 'dinner') => left(date, s) === 0;
-  /** The day can't take this many meals: 2 meals need both slots, 1 meal needs either. */
-  const dayFull = (date: string, n: 1 | 2) =>
-    n === 2 ? isFull(date, 'lunch') || isFull(date, 'dinner') : isFull(date, 'lunch') && isFull(date, 'dinner');
+  /** Both lunch and dinner are fully booked that day. */
+  const dayFull = (date: string) => isFull(date, 'lunch') && isFull(date, 'dinner');
   // The three days on screen: the next ones with any seat left (sold-out days drop off).
-  const openDays = bookableDays.filter((d) => !dayFull(d.dateStr, 1));
+  const openDays = bookableDays.filter((d) => !dayFull(d.dateStr));
   const shownDays = (openDays.length ? openDays : bookableDays).slice(0, 3);
 
   // Draft: survives refreshes and sign-in redirects. Saving waits for the restore.
   const [draftReady, setDraftReady] = useState(false);
   useEffect(() => {
-    const d = loadDraft<{ step: number; diet: DietType; selectedDateStr: string; mealSlot: MealSlot; mealsPerDay: 1 | 2; boxSize?: BoxSize }>('trial');
+    const d = loadDraft<{ step: number; diet: DietType; selectedDateStr: string; mealSlot: MealSlot; boxSize?: BoxSize }>('trial');
     if (d) {
       setDiet(d.diet);
       if (bookableDays.some((b) => b.dateStr === d.selectedDateStr)) setDateStr(d.selectedDateStr);
       setMealSlot(d.mealSlot);
-      setMealsPerDay(d.mealsPerDay);
       if (d.boxSize) setBoxSize(d.boxSize);
       setStep(d.step >= 2 ? 2 : 1);
     } else if (profileDiet === 'veg') {
@@ -92,24 +88,21 @@ export function DailyTrialStepModal() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   useEffect(() => {
-    if (draftReady) saveDraft('trial', { step, diet, selectedDateStr: dateStr, mealSlot, mealsPerDay, boxSize });
-  }, [draftReady, step, diet, dateStr, mealSlot, mealsPerDay, boxSize]);
+    if (draftReady) saveDraft('trial', { step, diet, selectedDateStr: dateStr, mealSlot, boxSize });
+  }, [draftReady, step, diet, dateStr, mealSlot, boxSize]);
 
-  // Steer away from a fully booked choice: other slot, then 1 meal, then the next open day.
+  // Steer away from a fully booked choice: the other slot, then the next open day.
   useEffect(() => {
     if (!seats || !draftReady || !dateStr) return;
-    if (mealsPerDay === 2 && dayFull(dateStr, 2) && !dayFull(dateStr, 1)) { setMealsPerDay(1); return; }
-    if (dayFull(dateStr, mealsPerDay)) {
-      const open = shownDays.find((d) => !dayFull(d.dateStr, mealsPerDay)) ?? shownDays.find((d) => !dayFull(d.dateStr, 1));
+    if (dayFull(dateStr)) {
+      const open = shownDays.find((d) => !dayFull(d.dateStr));
       if (open && open.dateStr !== dateStr) setDateStr(open.dateStr);
       return;
     }
-    if (mealsPerDay === 1) {
-      const s = mealSlot === 'dinner' ? 'dinner' : 'lunch';
-      if (isFull(dateStr, s)) setMealSlot(s === 'lunch' ? 'dinner' : 'lunch');
-    }
+    const s = mealSlot === 'dinner' ? 'dinner' : 'lunch';
+    if (isFull(dateStr, s)) setMealSlot(s === 'lunch' ? 'dinner' : 'lunch');
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [seats, draftReady, dateStr, mealsPerDay, mealSlot]);
+  }, [seats, draftReady, dateStr, mealSlot]);
 
   const menus = useMemo(() => ({
     veg: getMenuForDate(dateStr, 'veg'),
@@ -117,20 +110,19 @@ export function DailyTrialStepModal() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }), [dateStr, menuVersion]);
   const menu = menus[diet];
-  const slot: 'lunch' | 'dinner' = mealsPerDay === 2 ? 'lunch' : mealSlot === 'dinner' ? 'dinner' : 'lunch';
+  const slot: 'lunch' | 'dinner' = mealSlot === 'dinner' ? 'dinner' : 'lunch';
 
   // Prices for the chosen size. The opening offer (struck-out price) is on the full box only.
   const P = pricingFor(PRICING, boxSize);
-  const priceFor = (n: 1 | 2) => P.trial[diet] * n - (n === 2 ? P.secondMealDiscount : 0);
-  const total = priceFor(mealsPerDay);
+  const total = P.trial[diet];
   const offerOn = !!trialOffer && boxSize === 'regular';
-  const regularTotal = offerOn ? TRIAL_REGULAR[diet] * mealsPerDay - (mealsPerDay === 2 ? PRICING.secondMealDiscount : 0) : null;
+  const regularTotal = offerOn ? TRIAL_REGULAR[diet] : null;
   const view = (k: DietType, sz: BoxSize = boxSize) => boxView(menus[k][slot], sz);
   const strike = regularTotal && regularTotal !== total ? inr(regularTotal) : undefined;
   const when = `${day?.dayOfWeek}, ${day?.formatted}`;
-  const timeLabel = mealsPerDay === 2 ? 'Lunch & dinner' : slot === 'dinner' ? 'Dinner' : 'Lunch';
-  const choiceFull = !!dateStr && (mealsPerDay === 2 ? dayFull(dateStr, 2) : isFull(dateStr, slot));
-  const allFull = !!seats && bookableDays.every((d) => dayFull(d.dateStr, 1));
+  const timeLabel = slot === 'dinner' ? 'Dinner' : 'Lunch';
+  const choiceFull = !!dateStr && isFull(dateStr, slot);
+  const allFull = !!seats && bookableDays.every((d) => dayFull(d.dateStr));
   const slotNote = (s: 'lunch' | 'dinner') => {
     const n = left(dateStr, s);
     if (n === 0) return 'Fully booked';
@@ -141,7 +133,7 @@ export function DailyTrialStepModal() {
     setCartPlan({
       type: 'trial',
       title: `${boxSize === 'lite' ? 'Lite trial box' : 'Trial box'} · ${diet === 'veg' ? 'Veg' : 'Non-veg'}`,
-      mealsPerDay,
+      mealsPerDay: 1,
       boxSize,
       slot,
       days: [{ date: dateStr, diet: toDbDiet(diet) }],
@@ -179,19 +171,10 @@ export function DailyTrialStepModal() {
           </div>
         </Section>
 
-        <Section title="Meals that day">
-          <div className="grid gap-2" role="radiogroup" aria-label="Meals that day">
-            <OptionCard selected={mealsPerDay === 1} onClick={() => setMealsPerDay(1)}
-              title="1 meal" note="Lunch or dinner" />
-            <OptionCard selected={mealsPerDay === 2} onClick={() => setMealsPerDay(2)} disabled={dayFull(dateStr, 2)}
-              title="2 meals" note={dayFull(dateStr, 2) ? 'Not available this day: one slot is fully booked' : `Lunch and dinner · ₹${P.secondMealDiscount} off the second`} />
-          </div>
-        </Section>
-
         <Section title="Day" note={bookableDays[0]?.dateStr === LAUNCH_DATE ? 'We launch on Monday 16 Nov. Sundays closed.' : 'Order by 9 PM for the next day. Sundays closed.'}>
           <div className="grid grid-cols-3 gap-2">
             {shownDays.map((d) => {
-              const full = dayFull(d.dateStr, mealsPerDay);
+              const full = dayFull(d.dateStr);
               const few = Math.min(...(['lunch', 'dinner'] as const).map((s) => left(d.dateStr, s) ?? FEW + 1).filter((n) => n > 0));
               return (
                 <DayChip key={d.dateStr} selected={dateStr === d.dateStr && !full} onClick={() => setDateStr(d.dateStr)} disabled={full}
@@ -208,20 +191,17 @@ export function DailyTrialStepModal() {
           )}
         </Section>
 
-        <Section title="Delivery time" note={mealsPerDay === 2 ? `Lunch ${SLOT_TIME.lunch} and dinner ${SLOT_TIME.dinner}.` : undefined}>
-          {mealsPerDay === 1 && (
-            <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Delivery time">
-              <OptionCard selected={mealSlot !== 'dinner'} onClick={() => setMealSlot('lunch')} disabled={isFull(dateStr, 'lunch')} title="Lunch" note={slotNote('lunch')} />
-              <OptionCard selected={mealSlot === 'dinner'} onClick={() => setMealSlot('dinner')} disabled={isFull(dateStr, 'dinner')} title="Dinner" note={slotNote('dinner')} />
-            </div>
-          )}
+        <Section title="Delivery time">
+          <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Delivery time">
+            <OptionCard selected={mealSlot !== 'dinner'} onClick={() => setMealSlot('lunch')} disabled={isFull(dateStr, 'lunch')} title="Lunch" note={slotNote('lunch')} />
+            <OptionCard selected={mealSlot === 'dinner'} onClick={() => setMealSlot('dinner')} disabled={isFull(dateStr, 'dinner')} title="Dinner" note={slotNote('dinner')} />
+          </div>
         </Section>
       </FlowShell>
     );
   }
 
-  const shownSlot = mealsPerDay === 2 ? viewSlot : slot;
-  const box = menu[shownSlot];
+  const box = menu[slot];
   return (
     <FlowShell
       flow="Trial box" step={2} steps={2} onBack={() => setStep(1)}
@@ -230,21 +210,9 @@ export function DailyTrialStepModal() {
       bar={<FlowBar price={inr(total)} strike={strike} note="Add sides & juices at checkout"
         cta="Continue to checkout" onClick={goToCheckout} />}
     >
-      <Section
-        title={mealsPerDay === 2 ? 'Your two boxes' : 'Inside your box'}
-        note="Every item weighed on a kitchen scale."
-        right={mealsPerDay === 2 ? (
-          <Segmented value={viewSlot} onChange={setViewSlot} options={[{ value: 'lunch', label: 'Lunch' }, { value: 'dinner', label: 'Dinner' }]} />
-        ) : undefined}
-      >
+      <Section title="Inside your box" note="Every item weighed on a kitchen scale.">
         <BoxContents box={box} size={boxSize} />
       </Section>
-
-      {mealsPerDay === 2 && (
-        <p className="text-xs text-gray-500 px-1">
-          Both boxes together: {Math.round(boxView(menu.lunch, boxSize).totals.calories + boxView(menu.dinner, boxSize).totals.calories)} kcal · {g1(boxView(menu.lunch, boxSize).totals.protein + boxView(menu.dinner, boxSize).totals.protein)} g protein.
-        </p>
-      )}
     </FlowShell>
   );
 }

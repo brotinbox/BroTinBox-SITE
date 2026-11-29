@@ -464,9 +464,9 @@ export const GUIDE_TOPICS: GuideTopic[] = [
   },
   {
     id: 'trials', section: 'growth', title: 'Trials',
-    text: 'One trial box per customer. Automatic WhatsApp follow-ups go out (feedback the day after, then up to two plan reminders for people who opted in to offers). Message personally too, and press “Mark messaged”. The page also shows who tried to book a second trial. To allow another trial, use “Reset trial”.',
+    text: 'One trial box per customer: one box, lunch or dinner (the website no longer offers a 2-meal trial; staff can still enter one by hand). Automatic WhatsApp follow-ups go out (feedback the day after, then up to two plan reminders for people who opted in to offers). Message personally too, and press “Mark messaged”. The page also shows who tried to book a second trial. To allow another trial, use “Reset trial”.',
     href: '/trials',
-    keywords: 'trial box follow up feedback second trial reset one per customer',
+    keywords: 'trial box follow up feedback second trial reset one per customer one meal lunch dinner 2 meals',
   },
   {
     id: 'whatsapp-followups', section: 'growth', title: 'WhatsApp follow-ups',
