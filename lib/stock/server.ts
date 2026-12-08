@@ -139,8 +139,9 @@ async function deliveryRows(days: string[]): Promise<Map<string, SheetRow[]>> {
 async function portionsForDays(days: string[], items: Map<string, DishInfo>): Promise<Map<string, DayPortions>> {
   const rowsByDay = await deliveryRows(days);
   const results = await Promise.all(days.map(async (day) => {
-    const [spareRes, ...menus] = await Promise.all([
+    const [spareRes, customRes, ...menus] = await Promise.all([
       db().rpc('same_day_status', { p_date: day }),
+      db().rpc('cook_sheet_custom', { p_date: day }),
       ...COMBOS.map(([diet, slot]) => db().rpc('get_menu_for_date', { p_date: day, p_diet: diet, p_slot: slot })),
     ]);
     const menuRows = menus.map((m) => ((m.data as DayMenu[] | null) ?? [])[0]);
@@ -149,6 +150,11 @@ async function portionsForDays(days: string[], items: Map<string, DishInfo>): Pr
     const rows = rowsByDay.get(day) ?? [];
     const { portions } = countDishPortions(rows, menuRows, items, spares);
     const full = new Map([...portions].map(([id, p]) => [id, p.full + p.liteEq]));
+    // Custom bowls: grams as a share of the dish's portion (rice / millet have no dish, so no usage yet).
+    if (customRes.error) console.error('[stock] cook_sheet_custom failed', customRes.error);
+    for (const c of (customRes.data ?? []) as { menu_item_id: string | null; portions: number }[]) {
+      if (c.menu_item_id) full.set(c.menu_item_id, (full.get(c.menu_item_id) ?? 0) + Number(c.portions));
+    }
     return { day, closed, boxes: rows.reduce((s, r) => s + r.total, 0), portions: full } satisfies DayPortions;
   }));
   return new Map(results.map((r) => [r.day, r]));

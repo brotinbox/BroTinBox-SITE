@@ -7,6 +7,7 @@ import { useChrome } from '@/lib/layout/chrome';
 import { useAppStore } from '@/store/useAppStore';
 import { getMyOpenOrder, type OpenOrder } from '@/lib/checkout/actions';
 import { cn } from '@/lib/utils';
+import { addonTotal } from '@/lib/juice-rotation';
 
 const PLAN_NAME: Record<string, string> = { trial: 'Trial box', single: 'Single box', weekly: 'Weekly plan', monthly: 'Monthly plan', custom: 'Meal plan' };
 
@@ -50,7 +51,7 @@ export function CartBar() {
 
   const days = Math.max(cartPlan?.days.length ?? 1, 1);
   const extras = cartAddons.reduce((n, a) => n + a.qty, 0);
-  const total = (cartPlan?.estimate ?? 0) + cartAddons.reduce((s, a) => s + a.price * a.qty * days, 0);
+  const total = (cartPlan?.estimate ?? 0) + cartAddons.reduce((s, a) => s + addonTotal(a, days), 0);
   const label = cartPlan
     ? `${cartPlan.title}${extras ? ` + ${extras} extra${extras > 1 ? 's' : ''}` : ''}`
     : `${extras} extra${extras > 1 ? 's' : ''} · pick a box`;

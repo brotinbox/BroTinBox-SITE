@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Check, Plus } from 'lucide-react';
 import type { CheckoutAddon } from '@/lib/checkout/actions';
 import { cn } from '@/lib/utils';
+import { addonTotal } from '@/lib/juice-rotation';
 
 /**
  * "Complete your meal": the cart's cross-sell row (Swiggy/Zomato pattern).
@@ -60,8 +61,8 @@ export function AddonRail({ catalog, inCart, days, onAdd }: {
                 <p className="text-xs font-bold text-gray-900 leading-tight line-clamp-2">{a.name}</p>
                 <p className="text-[10px] text-gray-500 mt-0.5 line-clamp-1">{a.note}</p>
                 <p className="mt-auto pt-1 text-xs font-black text-gray-900">
-                  ₹{a.price}
-                  {n > 1 && <span className="font-semibold text-gray-500"> · ₹{a.price * n} for {n} days</span>}
+                  {a.rotation ? `₹${addonTotal(a, n)}` : `₹${a.price}`}
+                  {n > 1 && <span className="font-semibold text-gray-500">{a.rotation ? '' : ` · ₹${a.price * n}`} for {n} days</span>}
                 </p>
               </div>
             </div>

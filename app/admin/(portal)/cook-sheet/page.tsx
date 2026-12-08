@@ -29,12 +29,14 @@ export default async function CookSheetPage({ searchParams }: { searchParams: Pr
   const combos = COMBOS;
 
   // The dish table is small, so it is read in the same batch instead of after the menus.
-  const [sheet, addons, { data: itemData }, spareData, ...menus] = await Promise.all([
+  const [sheet, addons, { data: itemData }, spareData, customData, ...menus] = await Promise.all([
     supabase.rpc('cook_sheet', { p_date: date }),
     supabase.rpc('cook_sheet_addons', { p_date: date }),
     supabase.from('menu_items').select('id, code, name, category, grams, cooked_state, metadata'),
     // Same-day spares (migration 0052). Server read: kitchen staff may not have deliveries.read.
     getSupabaseService().rpc('same_day_status', { p_date: date }),
+    // Custom box bowls (migration 0061). Not in types/database.ts yet.
+    (supabase.rpc as unknown as (fn: string, args: object) => Promise<{ data: unknown; error: unknown }>)('cook_sheet_custom', { p_date: date }),
     ...combos.map(([diet, slot]) => supabase.rpc('get_menu_for_date', { p_date: date, p_diet: diet, p_slot: slot })),
   ]);
 
@@ -58,6 +60,10 @@ export default async function CookSheetPage({ searchParams }: { searchParams: Pr
     .filter((d) => d.item && d.full + d.lite > 0)
     .sort((a, b) => CATEGORY_ORDER.indexOf(a.item.category) - CATEGORY_ORDER.indexOf(b.item.category));
   const liteBoxes = rows.filter((r) => r.box_size === 'lite').reduce((s, r) => s + r.total, 0);
+
+  type CustomRow = { slot: string; diet: string; item_id: string; name: string; component: string; unit: string; boxes: number; total_qty: number };
+  const customRows = (customData.error ? [] : customData.data ?? []) as CustomRow[];
+  const qty = (r: CustomRow) => (r.unit === 'g' ? (r.total_qty >= 1000 ? `${(r.total_qty / 1000).toFixed(2)} kg` : `${r.total_qty} g`) : `${r.total_qty} pcs`);
 
   const totalBoxes = rows.reduce((s, r) => s + r.total, 0);
   const sum = (slot: string) => rows.filter((r) => r.slot === slot).reduce((s, r) => s + r.total, 0);
@@ -90,7 +96,7 @@ export default async function CookSheetPage({ searchParams }: { searchParams: Pr
                 columns={[
                   { header: 'Slot', cell: (r) => <span className="capitalize">{r.slot}</span> },
                   { header: 'Diet', cell: (r) => (r.diet === 'veg' ? 'Veg' : 'Non-veg') },
-                  { header: 'Box', cell: (r) => (r.box_size === 'lite' ? <span className="font-bold text-accent">Lite</span> : 'Full') },
+                  { header: 'Box', cell: (r) => (r.box_size === 'lite' ? <span className="font-bold text-accent">Lite</span> : r.box_size === 'custom' ? <span className="font-bold text-primary">Custom</span> : 'Full') },
                   { header: 'Boxes', cell: (r) => <span className="font-black">{r.total}</span>, className: 'text-right' },
                   { header: 'Egg-free', cell: (r) => r.egg_free, className: 'text-right' },
                   { header: 'No legume', cell: (r) => r.skip_legume, className: 'text-right' },
@@ -130,6 +136,24 @@ export default async function CookSheetPage({ searchParams }: { searchParams: Pr
                   );
                 })}
               </div>
+            </Card>
+          )}
+
+          {customRows.length > 0 && (
+            <Card title="Custom box bowls" className="mb-4" padded={false}>
+              <DataTable
+                rows={customRows}
+                rowKey={(r) => `${r.slot}-${r.diet}-${r.item_id}`}
+                columns={[
+                  { header: 'Slot', cell: (r) => <span className="capitalize">{r.slot} · {r.diet === 'veg' ? 'Veg' : 'Non-veg'}</span> },
+                  { header: 'Item', cell: (r) => <span className="font-semibold">{r.name}</span> },
+                  { header: 'Bowls', cell: (r) => r.boxes, className: 'text-right' },
+                  { header: 'Cook in total', cell: (r) => <span className="font-black">{qty(r)}</span>, className: 'text-right' },
+                ]}
+              />
+              <p className="px-4 py-3 text-[11px] text-gray-500 border-t border-gray-100">
+                Cook these on top of &ldquo;What to cook&rdquo; below, which covers the regular and Lite boxes only. Weights are cooked.
+              </p>
             </Card>
           )}
 

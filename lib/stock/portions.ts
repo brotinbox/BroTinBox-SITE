@@ -9,7 +9,7 @@ import { liteFactor } from '@/lib/lite-box';
  */
 
 export type SheetRow = {
-  slot: 'lunch' | 'dinner'; diet: 'veg' | 'non_veg'; box_size: 'regular' | 'lite';
+  slot: 'lunch' | 'dinner'; diet: 'veg' | 'non_veg'; box_size: 'regular' | 'lite' | 'custom';
   total: number; egg_free: number; skip_legume: number; double_main: number; make_up: number;
 };
 export type DishInfo = { id: string; code: string; name: string; category: string; grams: number };
@@ -40,7 +40,8 @@ export function countDishPortions(rows: SheetRow[], menus: DayMenu[], items: Map
   COMBOS.forEach(([diet, slot], idx) => {
     const m = menus[idx];
     if (!m || m.is_closed) return;
-    for (const r of rows.filter((x) => x.diet === diet && x.slot === slot && x.total > 0)) {
+    // Custom boxes aren't the day's menu: counted from their bowls (cook_sheet_custom, migration 0061).
+    for (const r of rows.filter((x) => x.diet === diet && x.slot === slot && x.total > 0 && x.box_size !== 'custom')) {
       if (r.box_size === 'lite') {
         const veg = diet === 'veg';
         add(m.main_id, r.total + r.double_main, 'lite', veg);

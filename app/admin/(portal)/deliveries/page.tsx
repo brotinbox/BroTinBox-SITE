@@ -140,7 +140,7 @@ export default async function DeliveriesPage({ searchParams }: { searchParams: P
                             {area && <span className="inline-block mr-1 rounded-full bg-gray-100 px-2 py-0.5 text-[11px] font-semibold text-gray-700">{area}</span>}
                             {(r.metadata?.same_day || r.metadata?.tatkal) && <span className="inline-block mr-1 rounded-full bg-orange-100 px-2 py-0.5 text-[11px] font-bold text-orange-800">⚡ Same-day</span>}
                             {r.diet === 'veg' ? 'Veg' : 'Non-veg'}
-                            {r.box_size === 'lite' && <b className="text-accent"> · LITE</b>}{r.is_egg_free && ' · egg-free'}{r.skip_legume && ' · no legume'}{r.double_main && ' · double main'}{r.is_make_up && ' · make-up'}
+                            {r.box_size === 'lite' && <b className="text-accent"> · LITE</b>}{r.box_size === 'custom' && <b className="text-primary"> · CUSTOM</b>}{r.is_egg_free && ' · egg-free'}{r.skip_legume && ' · no legume'}{r.double_main && ' · double main'}{r.is_make_up && ' · make-up'}
                             {(r.delivery_addons ?? []).length > 0 && ` · + ${(r.delivery_addons as any[]).map((x) => `${x.qty}× ${x.addons?.name}`).join(', ')}`}
                           </p>
                           <div className="flex flex-wrap items-start gap-2 mt-2 print:hidden">

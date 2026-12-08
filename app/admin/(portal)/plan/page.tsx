@@ -40,7 +40,7 @@ export default async function DayPlanPage({ searchParams }: { searchParams: Prom
   const [{ data: deliveryData }, offCount, pending, { data: itemData }, ...menus] = await Promise.all([
     supabase
       .from('deliveries')
-      .select('id, slot, status, diet, is_egg_free, skip_legume, double_main, is_make_up, box_size, metadata, address_snapshot, delivery_addons(qty, addons(name)), delivery_zones(area)')
+      .select('id, slot, status, diet, is_egg_free, skip_legume, double_main, is_make_up, box_size, custom_spec, metadata, address_snapshot, delivery_addons(qty, addons(name)), delivery_zones(area)' as '*')
       .eq('delivery_date', date)
       .in('status', ACTIVE),
     supabase.from('deliveries').select('id', { count: 'exact', head: true }).eq('delivery_date', date).in('status', ['skipped', 'paused']),
@@ -63,6 +63,11 @@ export default async function DayPlanPage({ searchParams }: { searchParams: Prom
 
   // Box contents, mirroring the cook sheet rules (egg-free → extra legume instead of eggs).
   const boxFor = (r: any): string[] => {
+    // Custom box: the customer's own bowl, frozen at checkout (migration 0061).
+    if (r.box_size === 'custom') {
+      return ((r.custom_spec?.lines ?? []) as { name: string; unit: string; qty: number }[])
+        .map((l) => (l.unit === 'g' ? `${l.qty} g ${l.name}` : `${l.qty} × ${l.name}`));
+    }
     const m = menuFor.get(`${r.diet}-${r.slot}`);
     if (!m) return [];
     const eggSide = items.get(m.protein_side_id ?? '')?.code === 'NVE';
@@ -162,7 +167,7 @@ export default async function DayPlanPage({ searchParams }: { searchParams: Prom
                                 <div className="flex-1 min-w-0">
                                   <p className="font-semibold text-sm">
                                     {a.recipient_name || 'Customer'} · <a href={`tel:${a.phone}`} className="text-primary">{a.phone}</a>
-                                    <span className="ml-2 text-xs font-bold">{r.diet === 'veg' ? 'VEG' : 'NON-VEG'}{r.box_size === 'lite' && <span className="text-accent"> · LITE</span>}</span>
+                                    <span className="ml-2 text-xs font-bold">{r.diet === 'veg' ? 'VEG' : 'NON-VEG'}{r.box_size === 'lite' && <span className="text-accent"> · LITE</span>}{r.box_size === 'custom' && <span className="text-primary"> · CUSTOM</span>}</span>
                                     {(r.metadata?.same_day || r.metadata?.tatkal) && <span className="ml-2 rounded-full bg-orange-100 px-2 py-0.5 text-[11px] font-bold text-orange-800">⚡ Same-day</span>}
                                   </p>
                                   <p className="text-xs text-gray-600">{a.flat}, {a.street}{a.landmark ? `, ${a.landmark}` : ''}, {a.area} {a.pincode}</p>

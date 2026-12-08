@@ -23,6 +23,7 @@ import { cn } from '@/lib/utils';
 import { useSavedLocation } from '@/lib/location';
 import { storedReferral } from '@/lib/referral';
 import { SLOT_TIME } from '@/lib/meal-display';
+import { ASSORTED_ID, addonTotal } from '@/lib/juice-rotation';
 
 const inr = (n: number) => `₹${n.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
 const shortDate = (iso: string) =>
@@ -73,6 +74,11 @@ export default function CheckoutPage() {
   // ----- live sides & juices (admin prices / availability)
   const [catalog, setCatalog] = useState<CheckoutAddon[]>([]);
   useEffect(() => { getCheckoutAddons().then(setCatalog).catch(() => {}); }, []);
+  // Plans of 2+ days also get "Assorted juices" first in the juice row.
+  const juices = catalog.filter((c) => c.type === 'drink');
+  const assorted: CheckoutAddon | null = juices.length > 1 && (cartPlan?.days.length ?? 0) > 1
+    ? { ...juices[0], id: ASSORTED_ID, name: 'Assorted juices', note: 'A different juice each day', rotation: juices.map((j) => j.price) }
+    : null;
 
   // ----- coupon, offers consent
   const [couponInput, setCouponInput] = useState('');
@@ -96,7 +102,7 @@ export default function CheckoutPage() {
   const cart = useMemo((): (Omit<Cart, 'addressId'> & { addressId?: string }) | null => {
     if (!cartPlan) return null;
     return {
-      type: cartPlan.type, mealsPerDay: cartPlan.mealsPerDay, boxSize: cartPlan.boxSize ?? 'regular', slot: cartPlan.slot, days: cartPlan.days,
+      type: cartPlan.type, mealsPerDay: cartPlan.mealsPerDay, boxSize: cartPlan.boxSize ?? 'regular', bowl: cartPlan.bowl, slot: cartPlan.slot, days: cartPlan.days,
       preferences: cartPlan.preferences,
       addons: cartAddons.map((a) => ({ id: a.id, qty: a.qty })), addonIds: [],
       addressId, pincode: /^\d{6}$/.test(pincode) ? pincode : undefined, couponCode: coupon,
@@ -142,7 +148,7 @@ export default function CheckoutPage() {
 
   const q = quote?.ok ? quote : null;
   const days = cartPlan?.days.length ?? 0;
-  const addonsEstimate = cartAddons.reduce((s, a) => s + a.price * a.qty * Math.max(days, 1), 0);
+  const addonsEstimate = cartAddons.reduce((s, a) => s + addonTotal(a, days), 0);
   const estimate = (cartPlan?.estimate ?? 0) + addonsEstimate;
   const total = q ? q.total : estimate;
   const allVeg = !!cartPlan && cartPlan.days.every((d) => d.diet === 'veg');
@@ -323,7 +329,7 @@ export default function CheckoutPage() {
               </div>
               <span className="font-heading font-black text-sm text-gray-900 shrink-0">{inr(planLinesTotal)}</span>
             </div>
-            <PlanDetails plan={cartPlan} editHref={PLAN_EDIT_HREF[cartPlan.type]} />
+            <PlanDetails plan={cartPlan} editHref={cartPlan.boxSize === 'custom' ? '/custom-box' : PLAN_EDIT_HREF[cartPlan.type]} />
           </div>
 
           {cartAddons.map((a) => (
@@ -332,11 +338,11 @@ export default function CheckoutPage() {
               <div className="flex-1 min-w-0">
                 <p className="text-sm font-bold text-gray-900 truncate">{a.name}</p>
                 <p className="text-[11px] text-gray-500">
-                  {inr(a.price)} each · with your {addonSlotLabel} box{days > 1 ? `, every day (${days} days)` : ''}
+                  {a.rotation ? 'A different juice each day' : `${inr(a.price)} each`} · with your {addonSlotLabel} box{days > 1 ? `, every day (${days} days)` : ''}
                 </p>
               </div>
               <Stepper qty={a.qty} onChange={(n) => setCartAddonQty(a.id, n)} label={a.name} />
-              <span className="w-16 text-right text-sm font-bold text-gray-900 shrink-0">{inr(a.price * a.qty * Math.max(days, 1))}</span>
+              <span className="w-16 text-right text-sm font-bold text-gray-900 shrink-0">{inr(addonTotal(a, days))}</span>
             </div>
           ))}
         </section>
@@ -352,10 +358,10 @@ export default function CheckoutPage() {
 
         {/* ---------- Complete your meal ---------- */}
         <AddonRail
-          catalog={catalog.filter((c) => !(allVeg && !c.isVeg))}
+          catalog={[...(assorted ? [assorted] : []), ...catalog.filter((c) => !(allVeg && !c.isVeg))]}
           inCart={new Set(cartAddons.map((a) => a.id))}
           days={days}
-          onAdd={(c) => addCartAddon({ id: c.id, name: c.name, price: c.price, image: c.image, type: c.type })}
+          onAdd={(c) => addCartAddon({ id: c.id, name: c.name, price: c.price, image: c.image, type: c.type, rotation: c.rotation })}
         />
 
         {/* ---------- Coupon ---------- */}

@@ -18,12 +18,13 @@ const dayLabel = (iso: string) =>
 export function PlanDetails({ plan, editHref }: { plan: CartPlan; editHref: string }) {
   const [open, setOpen] = useState(false);
   const menuVersion = useMenuVersion();
+  const custom = plan.boxSize === 'custom';
   const rows = useMemo(() => {
-    if (!open) return [];
+    if (!open || custom) return [];
     return plan.days.map((d) => {
       const menu = getMenuForDate(d.date, d.diet === 'veg' ? 'veg' : 'non-veg');
       const slots = (plan.mealsPerDay === 2 ? [menu.lunch, menu.dinner] : [plan.slot === 'dinner' ? menu.dinner : menu.lunch])
-        .map((b) => ({ slot: b.slot, ...boxView(b, plan.boxSize ?? 'regular') }));
+        .map((b) => ({ slot: b.slot, ...boxView(b, plan.boxSize === 'lite' ? 'lite' : 'regular') }));
       return { ...d, slots };
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -39,7 +40,13 @@ export function PlanDetails({ plan, editHref }: { plan: CartPlan; editHref: stri
         <Link href={editHref} className="text-accent">Change plan</Link>
       </div>
 
-      {open && (
+      {open && custom && (
+        <p className="mt-2.5 rounded-xl bg-gray-50 border border-gray-100 p-2.5 text-[11px] text-gray-600">
+          <b className="text-gray-800">{plan.days.length > 1 ? 'The same bowl every day: ' : 'Your bowl: '}</b>
+          {plan.bowlSummary}
+        </p>
+      )}
+      {open && !custom && (
         <ul className="mt-2.5 space-y-2">
           {rows.map((r) => (
             <li key={r.date} className="rounded-xl bg-gray-50 border border-gray-100 p-2.5">

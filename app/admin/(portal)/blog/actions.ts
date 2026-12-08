@@ -8,7 +8,16 @@ import { fail, ok, staffAction, type ActionResult } from '@/lib/admin/actions';
 import { uploadImage } from '@/lib/admin/upload';
 import { readingMinutes } from '@/lib/content/markdown';
 import { adminHref } from '@/lib/admin/paths';
+import { BRAND } from '@/config/brand';
+import { pingIndexNow } from '@/lib/seo/indexnow';
 import type { Database } from '@/types/database';
+
+/** IndexNow the post URL(s) that changed, plus /blog. Only posts that are (or just were) live. */
+function pingBlog(slugs: Array<string | null | undefined>) {
+  const base = BRAND.siteUrl.replace(/\/$/, '');
+  pingIndexNow(base, [...slugs.filter(Boolean).map((s) => `${base}/blog/${s}`), `${base}/blog`]);
+}
+const isLive = (status?: string | null, at?: string | null) => status === 'published' && !!at && new Date(at) <= new Date();
 
 type BlogRow = Database['public']['Tables']['blog_posts']['Insert'];
 
@@ -68,13 +77,19 @@ export async function saveBlogPost(_p: ActionResult | null, fd: FormData): Promi
       row.cover_image_url = await uploadImage(supabase, 'blog-images', cover, 'covers');
     }
     if (v.id) {
+      const { data: old } = await supabase.from('blog_posts').select('slug, status, published_at').eq('id', v.id).maybeSingle();
       const { error } = await supabase.from('blog_posts').update(row).eq('id', v.id);
       if (error) throw error;
+      const wasLive = isLive(old?.status, old?.published_at);
+      const nowLive = isLive(row.status, row.published_at);
+      // old URL matters when it was live and is now unpublished or renamed; new URL only if live
+      if (wasLive || nowLive) pingBlog([wasLive ? old?.slug : null, nowLive ? v.slug : null]);
       return ok(v.status === 'published' ? 'Saved and live on the blog.' : 'Saved.');
     }
     const { data, error } = await supabase.from('blog_posts').insert({ ...row, author_id: staff.profile.id }).select('id').single();
     if (error) throw error;
     createdId = data.id;
+    if (isLive(row.status, row.published_at)) pingBlog([v.slug]);
     return ok('Post created.');
   }, { tags: ['blog'] });
 
@@ -88,8 +103,10 @@ export async function deleteBlogPost(_p: ActionResult | null, fd: FormData): Pro
   let done = false;
   const result = await staffAction('blog.write', async () => {
     const supabase = await getSupabaseServer();
+    const { data: old } = await supabase.from('blog_posts').select('slug, status, published_at').eq('id', id.data).maybeSingle();
     const { error } = await supabase.from('blog_posts').delete().eq('id', id.data);
     if (error) throw error;
+    if (old && isLive(old.status, old.published_at)) pingBlog([old.slug]);
     done = true;
     return ok('Deleted.');
   }, { tags: ['blog'] });

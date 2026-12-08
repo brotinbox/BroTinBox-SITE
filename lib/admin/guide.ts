@@ -307,6 +307,21 @@ export const GUIDE_TOPICS: GuideTopic[] = [
     href: '/capacity',
     keywords: 'capacity limit slots full seats spares same day sold out how many boxes',
   },
+  {
+    id: 'custom-box', section: 'kitchen', title: 'Custom box (build your bowl)',
+    steps: [
+      'Open Custom box. It opens on the next kitchen day; pick Lunch or Dinner.',
+      'Tick the chicken / paneer dishes, salads and curds mum will cook for that run. Rice, millet and egg are on every day.',
+      'Optional: a Limit (most bowls with that item) or Sold out to hide it at once.',
+      'Save the list before the 9 PM cutoff. “Copy the last list” fills it from the previous day; check and save.',
+      'The green boxes at the top show the standard bowl price. Red means a part is missing, so customers can’t order that bowl.',
+      'Items and prices: open an item to change its price per 100 g (or per piece), our cost, limits, nutrition or photo. The % is the margin; red is under 30%.',
+      'Cooking: Cook sheet › “Custom box bowls” gives the total grams per item, on top of “What to cook”. Day plan lists each customer’s bowl for packing (marked CUSTOM).',
+    ],
+    href: '/custom-box',
+    keywords: 'custom box build your bowl bowl builder grams per 100g price rate rice millet egg curd today dishes tick sold out limit margin cost',
+    who: 'Owner, Kitchen',
+  },
 
   // -------------------------------------------------------------------------
   // Delivery

@@ -221,6 +221,8 @@ export async function saveAddress(input: z.input<typeof addressSchema>): Promise
 export type CheckoutAddon = {
   id: string; type: 'side' | 'drink'; name: string; price: number; image: string;
   calories: number; protein: number; isVeg: boolean; note: string;
+  /** Assorted juices: the prices it cycles through. */
+  rotation?: number[];
 };
 
 /** Live sides & juices for the checkout (admin prices and availability). */

@@ -31,7 +31,10 @@ export async function createOrderFromQuote(
       skip_legume: prefs.skipLegume,
       diet_variation: prefs.dietVariation ?? null,
       addons: q.addons,
+      ...(q.dayAddons.length && { day_addons: q.dayAddons }),
       box_size: q.boxSize,
+      // Custom box: the bowl, priced on the server; each delivery copies it (migration 0061).
+      ...(q.customSpec && { custom_spec: q.customSpec }),
       // Today's box from the kitchen's spares (migration 0052): booked and locked for today when paid.
       ...(q.sameDay && { same_day: true }),
       // Poster offers: placed on their delivery day when the order is paid (migration 0035).

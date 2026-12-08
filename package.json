@@ -14,7 +14,8 @@
     "seed:blogs:search": "node --import tsx scripts/seed/publish-seo-blogs.ts --search",
     "seed:blogs:batch2": "node --import tsx scripts/seed/publish-seo-blogs.ts --batch2",
     "gsc": "node --import tsx scripts/gsc.ts",
-    "indexnow": "node --import tsx scripts/indexnow.ts"
+    "indexnow": "node --import tsx scripts/indexnow.ts",
+    "test": "node --import tsx --test lib/custom-box.test.ts lib/juice-rotation.test.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.14.0",

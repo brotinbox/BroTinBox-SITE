@@ -19,3 +19,21 @@ export async function submitIndexNow(siteUrl: string, urls: string[]): Promise<{
   // 200 = accepted, 202 = accepted (key check pending). Anything else is a problem.
   return { ok: res.status === 200 || res.status === 202, status: res.status };
 }
+
+/**
+ * Fire-and-forget IndexNow ping for save paths. Never throws and never blocks the response:
+ * `after()` keeps the work alive past the response on serverless; outside a request (scripts) it just runs.
+ */
+export function pingIndexNow(siteUrl: string, urls: string[]): void {
+  const run = () =>
+    submitIndexNow(siteUrl, urls)
+      .then((r) => { if (!r.ok) console.error('[indexnow] rejected', r.status, urls); })
+      .catch((e) => console.error('[indexnow] failed', e));
+  try {
+    // dynamic require keeps this file importable from tsx scripts that have no request scope
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    require('next/server').after(run);
+  } catch {
+    void run();
+  }
+}

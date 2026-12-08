@@ -48,6 +48,7 @@ export const ADMIN_NAV: AdminNavGroup[] = [
     items: [
       { href: '/menu', label: 'Menu calendar', icon: 'CalendarDays', permission: 'menu.read' },
       { href: '/menu/dishes', label: 'Dishes', icon: 'Utensils', permission: 'menu.read' },
+      { href: '/custom-box', label: 'Custom box', icon: 'Salad', permission: 'menu.read' },
       { href: '/addons', label: 'Sides & drinks', icon: 'CupSoda', permission: 'catalog.read' },
       { href: '/plans', label: 'Plans & pricing', icon: 'Tags', permission: 'pricing.read' },
       { href: '/coupons', label: 'Coupons', icon: 'Ticket', permission: 'coupons.read' },

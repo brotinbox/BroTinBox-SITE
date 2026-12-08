@@ -70,8 +70,11 @@ export type CartPlan = {
   /** "Weekly plan · Non-veg" */
   title: string;
   mealsPerDay: 1 | 2;
-  /** Full box or Lite box. Missing on carts saved before Lite existed = full. */
-  boxSize?: 'regular' | 'lite';
+  /** Full box, Lite box or Custom bowl. Missing on carts saved before Lite existed = full. */
+  boxSize?: 'regular' | 'lite' | 'custom';
+  /** Custom bowl: item ids + quantities only (the server prices it) and a readable summary for the cart. */
+  bowl?: { diet: 'veg' | 'non_veg'; lines: { itemId: string; qty: number }[] };
+  bowlSummary?: string;
   /** Delivery run for 1-meal plans (2-meal plans get both). */
   slot: 'lunch' | 'dinner';
   days: { date: string; diet: 'veg' | 'non_veg' }[];
@@ -81,7 +84,7 @@ export type CartPlan = {
 };
 
 /** A side or juice in the cart: `qty` rides with one box on every delivery day. */
-export type CartAddon = { id: string; qty: number; name: string; price: number; image?: string; type: 'side' | 'drink' };
+export type CartAddon = { id: string; qty: number; name: string; price: number; image?: string; type: 'side' | 'drink'; rotation?: number[] };
 
 export const MAX_ADDON_QTY = 5;
 

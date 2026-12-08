@@ -7,6 +7,9 @@ import { assertTrialAvailable, getTrialEligibility, trialUsedMessage } from '@/l
 import { OFFER_LABEL, resolveOffers, type OfferResult } from '@/lib/checkout/offers';
 import { fullSlots, slotFullMessage } from '@/lib/capacity';
 import { sameDayProblem, todayIst } from '@/lib/same-day';
+import { quoteCustomBox } from '@/lib/checkout/custom';
+import type { CustomPlan, CustomSpec } from '@/lib/custom-box';
+import { ASSORTED_ID, rotationPick } from '@/lib/juice-rotation';
 
 /**
  * Server-side pricing. The browser sends WHAT the customer chose; the server
@@ -21,8 +24,13 @@ export const cartSchema = z.object({
   /** single = one-off box, any number of times; for today it comes from the kitchen's same-day spares. */
   type: z.enum(['trial', 'single', 'weekly', 'monthly']),
   mealsPerDay: z.union([z.literal(1), z.literal(2)]),
-  /** Full box (5 parts) or Lite box (3 smaller parts, own prices). */
-  boxSize: z.enum(['regular', 'lite']).default('regular'),
+  /** Full box (5 parts), Lite box (3 smaller parts, own prices) or Custom box (the customer's bowl). */
+  boxSize: z.enum(['regular', 'lite', 'custom']).default('regular'),
+  /** Custom box only: item ids + quantities. Prices come from the database (lib/checkout/custom.ts). */
+  bowl: z.object({
+    diet: z.enum(['veg', 'non_veg']),
+    lines: z.array(z.object({ itemId: z.string().uuid(), qty: z.number().int().min(0).max(1000) })).min(1).max(6),
+  }).optional(),
   slot: z.enum(['lunch', 'dinner']).default('lunch'),            // used when mealsPerDay = 1
   days: z.array(z.object({ date: isoDate, diet: z.enum(['veg', 'non_veg']) })).min(1).max(26),
   /** Sides & juices: qty of each rides with one box on every delivery day. */
@@ -57,11 +65,15 @@ export type Quote = {
   primaryDiet: 'veg' | 'non_veg';
   slots: ('lunch' | 'dinner')[];
   schedule: { date: string; diet: 'veg' | 'non_veg' }[];
-  boxSize: 'regular' | 'lite';
+  boxSize: 'regular' | 'lite' | 'custom';
+  /** Custom box: the frozen bowl, stored on the order and copied to each delivery (migration 0061). */
+  customSpec?: CustomSpec;
   /** A single box for today (same-day spares, migration 0052). */
   sameDay: boolean;
   /** Stored on the subscription; the database attaches them to each delivery. */
   addons: { addon_id: string; qty: number; slot: 'lunch' | 'dinner' }[];
+  /** Assorted juices: one juice per delivery day, `day` = Nth delivery (migration 0062). */
+  dayAddons: (Quote['addons'][number] & { day: number })[];
   /** Free juices (₹0), placed on the Nth delivery day when the order is paid. */
   freeJuices: { addon_id: string; day: number; offer: string; claim_id?: string }[];
   referrerId: string | null;
@@ -146,9 +158,20 @@ export async function quoteCart(cart: Cart, userId: string | null, opts: QuoteOp
   if (!oneDay && dates.length < minDays) {
     throw new CheckoutError(`A ${cart.type} plan needs at least ${minDays} delivery days. You picked ${dates.length}.`);
   }
+  // Custom box: one bowl a day, the same bowl every day, never the trial.
+  const custom = cart.boxSize === 'custom';
+  if (custom) {
+    if (cart.type === 'trial') throw new CheckoutError('The trial is the regular or Lite box. Order a Custom bowl as a single box.');
+    if (cart.mealsPerDay !== 1) throw new CheckoutError('A Custom box is one bowl a day. Pick lunch or dinner.');
+    if (!cart.bowl) throw new CheckoutError('Build your bowl first.');
+    const bowlDiet = cart.bowl.diet;
+    if (dates.some((d) => d.diet !== bowlDiet)) throw new CheckoutError('Every day of a Custom box plan gets the same bowl. Pick one diet for all days.');
+  }
   // Same-day: a single box for today, while the slot is open and a spare is left.
   const want: ('lunch' | 'dinner')[] = cart.mealsPerDay === 2 ? ['lunch', 'dinner'] : [cart.slot];
   const sameDay = cart.type === 'single' && dates[0].date === todayIst();
+  // Spares are regular boxes cooked in advance; a bowl is made to order.
+  if (sameDay && custom) throw new CheckoutError('Custom bowls are made to order. Pick tomorrow or a later day.', 'SAME_DAY');
   if (sameDay) {
     const diets = [...new Set(dates.map((d) => d.diet))];
     for (const diet of diets) {
@@ -172,9 +195,9 @@ export async function quoteCart(cart: Cart, userId: string | null, opts: QuoteOp
     if (full.length) throw new CheckoutError(slotFullMessage(dates[0].date, full), 'SLOT_FULL');
   }
 
-  // Prices per diet for this plan type
-  const { data: rules } = await db.from('pricing_rules').select('diet, price_per_meal, second_meal_discount, effective_from')
-    .eq('plan_type', cart.type).eq('box_size', cart.boxSize)
+  // Prices per diet for this plan type (a Custom box is priced from its bowl below, not from this table)
+  const { data: rules } = custom ? { data: [] } : await db.from('pricing_rules').select('diet, price_per_meal, second_meal_discount, effective_from')
+    .eq('plan_type', cart.type).eq('box_size', cart.boxSize === 'lite' ? 'lite' : 'regular')
     .lte('effective_from', new Date().toISOString()).order('effective_from', { ascending: false });
   const price = (diet: 'veg' | 'non_veg') => {
     const r = (rules ?? []).find((x) => x.diet === diet);
@@ -184,12 +207,23 @@ export async function quoteCart(cart: Cart, userId: string | null, opts: QuoteOp
   };
 
   const lines: QuoteLine[] = [];
+  const kind = cart.type === 'single' ? (sameDay ? 'today' : 'single box') : cart.type;
+  let customSpec: CustomSpec | undefined;
+  if (custom) {
+    let c: Awaited<ReturnType<typeof quoteCustomBox>>;
+    try {
+      c = await quoteCustomBox(cart.bowl!, cart.type as CustomPlan, dates[0].date, cart.slot, { staff: opts.source === 'admin' });
+    } catch (e) {
+      throw new CheckoutError((e as Error).message);
+    }
+    customSpec = c.spec;
+    lines.push({ item_type: 'meal', ref_id: null, name: `${c.label} (${kind})`, qty: dates.length, unit_price: c.perBox, total: round2(c.perBox * dates.length) });
+  }
   for (const diet of ['non_veg', 'veg'] as const) {
-    const n = dates.filter((d) => d.diet === diet).length;
+    const n = custom ? 0 : dates.filter((d) => d.diet === diet).length;
     if (!n) continue;
     const p = price(diet);
     const label = `${cart.boxSize === 'lite' ? 'Lite ' : ''}${diet === 'veg' ? 'veg box' : 'non-veg box'}`.replace(/^./, (c) => c.toUpperCase());
-    const kind = cart.type === 'single' ? (sameDay ? 'today' : 'single box') : cart.type;
     lines.push({ item_type: 'meal', ref_id: null, name: `${label} (${kind})`, qty: n, unit_price: p.meal, total: round2(p.meal * n) });
     if (cart.mealsPerDay === 2) {
       lines.push({ item_type: 'meal', ref_id: null, name: `${label}, 2nd meal of the day`, qty: n, unit_price: secondMealPrice(p.meal, p.second), total: round2(secondMealPrice(p.meal, p.second) * n) });
@@ -205,6 +239,8 @@ export async function quoteCart(cart: Cart, userId: string | null, opts: QuoteOp
     wanted.set(slug, Math.min((wanted.get(slug) ?? 0) + a.qty, MAX_ADDON_QTY));
   }
   const addons: Quote['addons'] = [];
+  const assorted = wanted.get(ASSORTED_ID) ?? 0;
+  wanted.delete(ASSORTED_ID);
   if (wanted.size) {
     const { data: rows } = await db.from('addons').select('id, slug, name, price, sort_order').in('slug', [...wanted.keys()]).eq('is_active', true).order('sort_order');
     const found = new Set((rows ?? []).map((r) => r.slug));
@@ -215,6 +251,18 @@ export async function quoteCart(cart: Cart, userId: string | null, opts: QuoteOp
       addons.push({ addon_id: a.id, qty, slot: addonSlot });
       const per = dates.length > 1 ? ` · ${qty} a day × ${dates.length} days` : '';
       lines.push({ item_type: 'addon', ref_id: a.id, name: `${a.name}${per}`, qty: qty * dates.length, unit_price: Number(a.price), total: round2(Number(a.price) * qty * dates.length) });
+    }
+  }
+
+  // Assorted juices: day N gets the Nth juice of the live list, each at its own price.
+  const dayAddons: Quote['dayAddons'] = [];
+  if (assorted) {
+    const { data: juices } = await db.from('addons').select('id, name, price').eq('type', 'drink').eq('is_active', true).order('sort_order');
+    if (!juices?.length) throw new CheckoutError('Juices are not available right now. Please remove them and try again.');
+    dates.forEach((_, i) => dayAddons.push({ addon_id: rotationPick(juices, i).id, qty: assorted, slot: addonSlot, day: i + 1 }));
+    for (const j of juices) {
+      const n = dayAddons.filter((d) => d.addon_id === j.id).length * assorted;
+      if (n) lines.push({ item_type: 'addon', ref_id: j.id, name: `${j.name} (assorted) × ${n}`, qty: n, unit_price: Number(j.price), total: round2(Number(j.price) * n) });
     }
   }
 
@@ -286,8 +334,10 @@ export async function quoteCart(cart: Cart, userId: string | null, opts: QuoteOp
     slots: cart.mealsPerDay === 2 ? ['lunch', 'dinner'] : [cart.slot],
     schedule: dates,
     boxSize: cart.boxSize,
+    customSpec,
     sameDay,
     addons,
+    dayAddons,
     freeJuices: offers.slots.map((f) => ({ addon_id: f.addonId, day: f.day, offer: f.offer, ...(f.claimId && { claim_id: f.claimId }) })),
     referrerId: offers.referrerId ?? null,
     partnerId: offers.partnerId ?? null,
