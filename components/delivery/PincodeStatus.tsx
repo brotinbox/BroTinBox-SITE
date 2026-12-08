@@ -25,7 +25,7 @@ export function PincodeStatus({ pincode }: { pincode: string }) {
     return (
       <div className="flex items-center gap-1.5 mt-1 text-[11px] text-emerald-700 font-semibold">
         <ShieldCheck className="w-3.5 h-3.5" />
-        <span>Delivery available: {zone.area} • Free delivery</span>
+        <span>Delivery available: {zone.area} • {zone.deliveryFee > 0 ? `₹${zone.deliveryFee}/day delivery` : 'Free delivery'}</span>
       </div>
     );
   }

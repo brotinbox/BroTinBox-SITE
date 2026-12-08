@@ -148,7 +148,7 @@ export function DailyTrialStepModal() {
       <FlowShell
         flow="Trial box" step={1} steps={2}
         title="Build your trial box"
-        subtitle="One fresh box, weighed to the gram. Delivery is free."
+        subtitle="One fresh box, weighed to the gram. Free delivery in most areas."
         bar={<FlowBar price={inr(total)} strike={strike} note={`${timeLabel} · ${when}`}
           cta="See what's inside" onClick={() => setStep(2)} disabled={!dateStr || choiceFull} />}
       >

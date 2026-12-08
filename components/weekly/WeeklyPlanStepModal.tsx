@@ -123,7 +123,7 @@ export function WeeklyPlanStepModal() {
       <FlowShell
         flow="Weekly plan" step={1} steps={2}
         title="Plan your week"
-        subtitle="A different box every day, Monday to Saturday. Delivery is free."
+        subtitle="A different box every day, Monday to Saturday. Free delivery in most areas."
         bar={<FlowBar price={inr(total)} note={barNote} cta="See your week's menu" onClick={() => setStep(2)}
           disabled={!enough} hint={`Keep at least ${MIN_DAYS} days.`} />}
       >

@@ -164,7 +164,7 @@ export default function DeliveryAreasPage() {
             <div className="flex items-center gap-2 font-bold">
               {selectedArea.isDeliverable ? (
                 <span className="text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-md">
-                  Delivering now • Free Delivery
+                  Delivering now • {selectedArea.deliveryFee > 0 ? `₹${selectedArea.deliveryFee}/day delivery` : 'Free Delivery'}
                 </span>
               ) : (
                 <a

@@ -10,6 +10,8 @@ import { CACHE_KEYS, invalidate } from '@/lib/cache/redis';
 import { syncOrderFromCashfree } from '@/lib/payments/cashfree-checkout';
 import { adminHref } from '@/lib/admin/paths';
 import { CheckoutError, quoteCart, type Cart } from '@/lib/checkout/quote';
+import { loadCustomItems } from '@/lib/checkout/custom';
+import { defaultBowl } from '@/lib/custom-box';
 import { createOrderFromQuote } from '@/lib/checkout/create-order';
 import { notifyOrderPaid, notifyOrderPlaced } from '@/lib/notifications/telegram';
 import { getSlotSeats } from '@/lib/capacity';
@@ -85,6 +87,7 @@ const manualOrderSchema = z.object({
   pincode: z.string().regex(/^\d{6}$/),
   type: z.enum(['trial', 'single', 'weekly', 'monthly']),
   diet: z.enum(['veg', 'non_veg']),
+  box: z.enum(['regular', 'custom']),
   meals: z.enum(['lunch', 'dinner', 'both']),
   start: z.union([z.literal(''), z.string().regex(/^\d{4}-\d{2}-\d{2}$/)]),
   payment: z.enum(['unpaid', 'upi', 'cash', 'bank_transfer']),
@@ -158,7 +161,7 @@ async function tatkalPrecheck(slots: ('lunch' | 'dinner')[]): Promise<string | n
 }
 
 export async function createManualOrder(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {
-  const v = manualOrderSchema.safeParse(Object.fromEntries(['name', 'phone', 'delivery_phone', 'alt_phone', 'alt_label', 'email','flat', 'street', 'landmark', 'area', 'pincode', 'type', 'diet', 'meals', 'start', 'payment', 'reference', 'extra_trial', 'extra_trial_reason', 'tatkal']
+  const v = manualOrderSchema.safeParse(Object.fromEntries(['name', 'phone', 'delivery_phone', 'alt_phone', 'alt_label', 'email','flat', 'street', 'landmark', 'area', 'pincode', 'type', 'diet', 'box', 'meals', 'start', 'payment', 'reference', 'extra_trial', 'extra_trial_reason', 'tatkal']
     .map((k) => [k, String(fd.get(k) ?? '')])));
   if (!v.success) return fail('Check the form: name, 10-digit WhatsApp number, flat, street, area, 6-digit pincode and plan are needed. Delivery / alternate numbers must be 10 digits if given.');
   const f = v.data;
@@ -168,6 +171,7 @@ export async function createManualOrder(_prev: ActionResult | null, fd: FormData
   const extraTrialReason = cleanText(f.extra_trial_reason, 200);
   if (extraTrial && extraTrialReason.length < 4) return fail('Write why this customer is getting an extra trial.');
   const tatkal = f.tatkal !== '';
+  if (tatkal && f.box === 'custom') return fail('Custom bowls are made to order. Book from tomorrow, not Tatkal.');
   if (tatkal) {
     if (f.payment === 'unpaid') return fail('Tatkal (deliver today) needs the payment received first. Choose UPI, cash or bank transfer.');
     // The slot picked for today decides the meals; the start date is ignored.
@@ -213,12 +217,20 @@ export async function createManualOrder(_prev: ActionResult | null, fd: FormData
       }
 
       const dates = await planDates(f.start, PLAN_DAYS[f.type]);
+      const slot = f.meals === 'dinner' ? 'dinner' : 'lunch';
+      // Custom box from admin: the standard bowl for the diet (works while the box is still off for customers).
+      let bowl: Cart['bowl'];
+      if (f.box === 'custom') {
+        if (f.type === 'trial') return fail('The trial is the regular or Lite box. Pick Single, Weekly or Monthly for a Custom bowl.');
+        bowl = defaultBowl(await loadCustomItems(f.type, dates[0], slot), f.diet);
+        if (!bowl.lines.some((l) => l.qty > 0)) return fail(`No Custom box items for ${dates[0]} ${slot}. Tick that day's dishes on the Custom box page first.`);
+      }
       const cart: Cart = {
         type: f.type,
         mealsPerDay: f.meals === 'both' ? 2 : 1,
-        slot: f.meals === 'dinner' ? 'dinner' : 'lunch',
+        slot,
         days: dates.map((date) => ({ date, diet: f.diet })),
-        boxSize: 'regular', addons: [], addonIds: [], freeJuices: [], // first-order juices get the default pick
+        boxSize: f.box, bowl, addons: [], addonIds: [], freeJuices: [], // first-order juices get the default pick
         preferences: { isEggFree: false, skipLegume: false },
         addressId: address.id,
       };

@@ -589,65 +589,41 @@ export function getNextBookableDays(count = 6, startFromDate?: Date) {
   return days;
 }
 
-/** First Monday a weekly/monthly plan can start: the coming Monday, or the next if its cutoff passed. */
-function firstPlanMonday(now: Date): Date {
-  const ist = istNow(now);
-  const today = istDay(ist.y, ist.m, ist.d);
-  const dow = today.getUTCDay(); // 0 Sunday … 6 Saturday
-  let monday = addDays(today, dow === 0 ? 1 : 8 - dow);
-  if (formatDateToYMD(monday) < getEarliestBookableDate(now).dateStr) monday = addDays(monday, 7);
-  return monday;
-}
+type PlanDay = 'Mon' | 'Tue' | 'Wed' | 'Thu' | 'Fri' | 'Sat';
+/** Weekday of a Mon-Sat calendar day (Sundays never reach here). */
+const planDayOf = (date: Date) => (['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const)[date.getUTCDay() - 1] as PlanDay;
 
 export function getNextWeekOperatingDays(baseDate?: Date) {
-  const monday = firstPlanMonday(baseDate || new Date());
-
-  const days: Array<{
-    date: Date;
-    dateStr: string;
-    dayOfWeek: 'Mon' | 'Tue' | 'Wed' | 'Thu' | 'Fri' | 'Sat';
-    dayName: string;
-    formatted: string;
-  }> = [];
-
-  const dayAbbrs: Array<'Mon' | 'Tue' | 'Wed' | 'Thu' | 'Fri' | 'Sat'> = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-
-  for (let i = 0; i < 6; i++) {
-    const cur = addDays(monday, i);
-    days.push({
-      date: cur,
-      dateStr: formatDateToYMD(cur),
-      dayOfWeek: dayAbbrs[i],
-      dayName: istLabel(cur, { weekday: 'long' }),
-      formatted: istLabel(cur, { month: 'short', day: 'numeric' }),
-    });
-  }
-
-  return days;
+  // Six Mon-Sat days from the earliest bookable day (any weekday, not only Monday).
+  return getNextBookableDays(6, baseDate).map((d) => ({
+    date: d.date,
+    dateStr: d.dateStr,
+    dayOfWeek: planDayOf(d.date),
+    dayName: d.dayName,
+    formatted: d.formatted,
+  }));
 }
 
-// Monthly operating days generator (26 Mon-Sat days, about one month; the last
-// two days fall in a 5th calendar week but are grouped with week 4)
+// Monthly operating days generator: 26 Mon-Sat days from the earliest bookable
+// day, shown in 6-day groups (days 25-26 join group 4)
 export const MONTHLY_PLAN_DAYS = 26;
 /** Fewest days a monthly order may keep after skips (checked again on the server). */
 export const MONTHLY_MIN_DAYS = 24;
 
 export function getMonthlyOperatingDays(baseDate?: Date) {
-  const startMonday = firstPlanMonday(baseDate || new Date());
+  const start = getEarliestBookableDate(baseDate).date;
 
   const days: Array<{
     date: Date;
     dateStr: string;
-    dayOfWeek: 'Mon' | 'Tue' | 'Wed' | 'Thu' | 'Fri' | 'Sat';
+    dayOfWeek: PlanDay;
     dayName: string;
     formatted: string;
     weekNumber: number;
     weekIndex: number; // 0..3 (days 25-26 stay in 3)
   }> = [];
 
-  const dayAbbrs: Array<'Mon' | 'Tue' | 'Wed' | 'Thu' | 'Fri' | 'Sat'> = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-
-  let cursor = startMonday;
+  let cursor = start;
   let weekIndex = 0;
   let dayInWeekCount = 0;
 
@@ -656,7 +632,7 @@ export function getMonthlyOperatingDays(baseDate?: Date) {
       days.push({
         date: cursor,
         dateStr: formatDateToYMD(cursor),
-        dayOfWeek: dayAbbrs[dayInWeekCount],
+        dayOfWeek: planDayOf(cursor),
         dayName: istLabel(cursor, { weekday: 'long' }),
         formatted: istLabel(cursor, { month: 'short', day: 'numeric' }),
         weekNumber: getISOWeekNumber(cursor),

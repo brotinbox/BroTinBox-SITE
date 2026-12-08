@@ -219,7 +219,7 @@ export function LocationSelector({ variant = 'desktop', className }: LocationSel
                             {zone.pincode} · {zone.distanceKm === 0 ? 'Our kitchen' : `${zone.distanceKm} km`}
                           </span>
                         </span>
-                        <span className="shrink-0 text-xs font-bold text-emerald-700">Free delivery</span>
+                        <span className="shrink-0 text-xs font-bold text-emerald-700">{zone.deliveryFee > 0 ? `₹${zone.deliveryFee}/day delivery` : 'Free delivery'}</span>
                       </button>
                     );
                   })}

@@ -43,7 +43,7 @@ function loadZones(): Promise<ZoneLocation[]> {
         tier: z.tier,
         // Only core zones take orders today; phase2 zones are "next batch" (listed, not orderable).
         isDeliverable: z.tier === 'core',
-        deliveryFee: 0,
+        deliveryFee: Number(z.delivery_fee ?? 0),
         distanceKm: Number(z.distance_km ?? 0),
         avgDeliveryMinutes: z.avg_minutes ?? 0,
         description: z.description ?? '',

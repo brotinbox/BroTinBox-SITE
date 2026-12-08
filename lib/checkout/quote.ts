@@ -275,8 +275,9 @@ export async function quoteCart(cart: Cart, userId: string | null, opts: QuoteOp
   }
 
   const subtotal = round2(lines.reduce((s, l) => s + l.total, 0));
-  // Delivery is free in every area we serve.
-  const deliveryFee = 0;
+  // Per-area fee from delivery_zones, charged once per delivery day (one trip a day).
+  const feePerDay = Number(zone.delivery_fee ?? 0);
+  const deliveryFee = round2(feePerDay * dates.length);
 
   // Coupon
   let discount = 0;
@@ -315,7 +316,7 @@ export async function quoteCart(cart: Cart, userId: string | null, opts: QuoteOp
       }
     }
   }
-  if (deliveryFee > 0) lines.push({ item_type: 'fee', ref_id: zone.id, name: 'Delivery fee', qty: 1, unit_price: deliveryFee, total: deliveryFee });
+  if (deliveryFee > 0) lines.push({ item_type: 'fee', ref_id: zone.id, name: `Delivery fee, ${zone.area}${dates.length > 1 ? ` (₹${feePerDay} × ${dates.length} days)` : ''}`, qty: dates.length, unit_price: feePerDay, total: deliveryFee });
 
   const { data: plan } = await db.from('plans').select('id').eq('type', cart.type).eq('meals_per_day', cart.mealsPerDay).eq('is_active', true).order('sort_order').limit(1).maybeSingle();
   const nonVegDays = dates.filter((d) => d.diet === 'non_veg').length;

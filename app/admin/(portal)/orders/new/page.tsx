@@ -88,6 +88,12 @@ export default async function NewManualOrderPage() {
                   { value: 'veg', label: 'Veg' },
                 ]} />
               </Field>
+              <Field label="Box" hint="Custom = the standard bowl for the diet (₹189 non-veg). One meal a day, not for trial or Tatkal.">
+                <Select name="box" defaultValue="regular" options={[
+                  { value: 'regular', label: 'Regular box' },
+                  { value: 'custom', label: 'Custom bowl (standard)' },
+                ]} />
+              </Field>
               <Field label="Meals">
                 <Select name="meals" defaultValue="lunch" options={[
                   { value: 'lunch', label: 'Lunch only' },

@@ -164,9 +164,10 @@ export const GUIDE_TOPICS: GuideTopic[] = [
       'Ask for: name, full address with pincode, plan (trial / single / weekly / monthly, veg or non-veg, lunch / dinner / both) and start date. A Gmail is optional (lets them sign in later).',
       'Orders & payments → New WhatsApp order. It creates their account, address and plan with website prices.',
       'Choose “Not paid yet”, send them the total and your UPI ID. When the money arrives, open the order → Mark as paid. If they already paid, pick the method and enter the reference on the form.',
+      'Box → “Custom bowl (standard)” books the standard bowl for the diet (single, weekly or monthly; lunch or dinner, not both). It works even while the Custom box is off on the website, so use it for test orders. A single box needs that day’s dishes ticked on the Custom box page.',
     ],
     href: '/orders/new',
-    keywords: 'whatsapp order phone order manual order new order chat offline',
+    keywords: 'whatsapp order phone order manual order new order chat offline custom bowl test order',
   },
   {
     id: 'cancel-order', section: 'orders', title: 'Cancel an unpaid order',
@@ -351,7 +352,7 @@ export const GUIDE_TOPICS: GuideTopic[] = [
   },
   {
     id: 'zones', section: 'delivery', title: 'Delivery zones',
-    text: 'Pincodes you deliver to, with tier, fee, distance and slots. Core zones are orderable; phase 2 zones are the next batch (customers there join the waitlist and get a WhatsApp when you open). Turn “Delivering now” off to stop a pincode.',
+    text: 'Pincodes you deliver to, with tier, fee, distance and slots. Core zones are orderable. The delivery fee is charged once per delivery day at checkout (0 = free; Nava India is ₹40); raise it for farther areas. Phase 2 zones are the next batch (customers there join the waitlist and get a WhatsApp when you open). Turn “Delivering now” off to stop a pincode.',
     href: '/zones',
     keywords: 'zone pincode area delivery fee waitlist where we deliver distance',
   },

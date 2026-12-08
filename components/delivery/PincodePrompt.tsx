@@ -168,7 +168,7 @@ export function PincodePrompt() {
             Where should we deliver?
           </h2>
           <p className="mt-1 text-sm text-gray-500">
-            Enter your pincode to check delivery. Delivery is free in every area we serve.
+            Enter your pincode to check delivery. Delivery is free in most areas we serve.
           </p>
 
           <form

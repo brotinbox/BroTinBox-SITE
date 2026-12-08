@@ -312,7 +312,7 @@ export default function CheckoutPage() {
             <span>
               {cartPlan.mealsPerDay === 2 ? `Lunch ${SLOT_TIME.lunch} & dinner ${SLOT_TIME.dinner}` : `${cartPlan.slot === 'dinner' ? 'Dinner' : 'Lunch'} ${SLOT_TIME[cartPlan.slot]}`}
               {' · '}{days > 1 ? `from ${shortDate(cartPlan.days[0].date)}` : shortDate(cartPlan.days[0].date)}
-              {' · '}<b className="text-emerald-700">Free delivery</b>
+              {' · '}{q && q.deliveryFee > 0 ? <b className="text-ink">Delivery fee ₹{q.deliveryFee}</b> : <b className="text-emerald-700">Free delivery</b>}
             </span>
           </div>
         </section>
@@ -415,7 +415,7 @@ export default function CheckoutPage() {
                   )) : (
                     <li className="text-xs text-gray-500">{pincode.length === 6 ? 'Calculating…' : 'Enter your pincode to see the exact price.'}</li>
                   )}
-                  <li className="flex justify-between gap-3"><span className="text-gray-600">Delivery</span><span className="text-emerald-700 font-semibold">FREE</span></li>
+                  {!(q && q.deliveryFee > 0) && <li className="flex justify-between gap-3"><span className="text-gray-600">Delivery</span><span className="text-emerald-700 font-semibold">FREE</span></li>}
                 </ul>
               )}
               <div className="mt-3 pt-3 border-t border-gray-100 flex justify-between font-heading font-black text-base">
