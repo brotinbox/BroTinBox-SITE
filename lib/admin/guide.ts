@@ -163,11 +163,12 @@ export const GUIDE_TOPICS: GuideTopic[] = [
     steps: [
       'Ask for: name, full address with pincode, plan (trial / single / weekly / monthly, veg or non-veg, lunch / dinner / both) and start date. A Gmail is optional (lets them sign in later).',
       'Orders & payments → New WhatsApp order. It creates their account, address and plan with website prices.',
-      'Choose “Not paid yet”, send them the total and your UPI ID. When the money arrives, open the order → Mark as paid. If they already paid, pick the method and enter the reference on the form.',
+      'Existing customer? Open their customer page → Book order. Their name, number and saved addresses are filled in; pick a saved address to reuse it.',
+      'Choose “Not paid yet”. On the order page, “Send for payment” has two ways: Plain UPI (sends your UPI ID and the total on WhatsApp; when the money arrives, Mark as paid with the reference) or Cashfree link (Create Cashfree link → Send link on WhatsApp; they pay by UPI or card without signing in and the order turns paid by itself). If they already paid, pick the method and enter the reference on the form.',
       'Box → “Custom bowl (standard)” books the standard bowl for the diet (single, weekly or monthly; lunch or dinner, not both). It works even while the Custom box is off on the website, so use it for test orders. A single box needs that day’s dishes ticked on the Custom box page.',
     ],
     href: '/orders/new',
-    keywords: 'whatsapp order phone order manual order new order chat offline custom bowl test order',
+    keywords: 'whatsapp order phone order manual order new order chat offline custom bowl test order book order for customer payment link cashfree link upi send pay link collect payment',
   },
   {
     id: 'cancel-order', section: 'orders', title: 'Cancel an unpaid order',

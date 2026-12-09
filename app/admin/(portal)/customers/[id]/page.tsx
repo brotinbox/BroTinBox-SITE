@@ -158,6 +158,10 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
           <>
             {p.role !== 'customer' && <StatusBadge value={p.role} />}
             {p.is_blocked && <StatusBadge value="rejected" label="blocked" />}
+            {staff.can('orders.write') && (
+              <Link href={adminHref(`/orders/new?customer=${p.id}`)}
+                className="inline-flex items-center px-3.5 py-2 rounded-xl text-xs font-bold bg-gray-900 text-white hover:bg-gray-800">Book order</Link>
+            )}
             {p.phone && (
               <a href={`https://wa.me/${p.phone.replace(/\D/g, '').replace(/^(\d{10})$/, '91$1')}`} target="_blank" rel="noopener noreferrer"
                 className="inline-flex items-center px-3.5 py-2 rounded-xl text-xs font-bold bg-emerald-600 text-white hover:bg-emerald-700">WhatsApp</a>

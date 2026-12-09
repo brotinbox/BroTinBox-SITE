@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import { requireStaff } from '@/lib/auth/session';
 import { Card, PageHeader } from '@/components/admin/ui';
 import { ActionForm, Checkbox, Field, Input, Select, SubmitButton } from '@/components/admin/forms';
@@ -8,9 +9,21 @@ import { getSlotSeats } from '@/lib/capacity';
 
 export const metadata = { title: 'New WhatsApp order' };
 
-export default async function NewManualOrderPage() {
+export default async function NewManualOrderPage({ searchParams }: { searchParams: Promise<{ customer?: string }> }) {
   const staff = await requireStaff('orders.write');
   const supabase = await getSupabaseServer();
+  // From a customer page: prefill their details and offer their saved addresses.
+  const { customer } = await searchParams;
+  const known = customer && z.string().uuid().safeParse(customer).success
+    ? await Promise.all([
+      supabase.from('profiles').select('full_name, email, phone').eq('id', customer).maybeSingle(),
+      supabase.from('addresses').select('id, flat, street, area, pincode').eq('user_id', customer).order('is_default', { ascending: false }),
+    ])
+    : null;
+  const who = known?.[0].data;
+  const saved = known?.[1].data ?? [];
+  const whoPhone = (who?.phone ?? '').replace(/\D/g, '').slice(-10);
+  const whoEmail = who?.email && !/@phone\.brotinbox\.invalid$/.test(who.email) ? who.email : '';
   const { data: cfg } = await supabase.from('site_settings').select('value').eq('key', 'tatkal').maybeSingle();
   const tatkal = tatkalSettings(cfg?.value);
   const ist = nowIst();
@@ -43,12 +56,12 @@ export default async function NewManualOrderPage() {
         <div className="lg:col-span-2 space-y-4">
           <Card title="1 · Customer">
             <div className="grid sm:grid-cols-2 gap-3">
-              <Field label="Name"><Input name="name" required minLength={2} maxLength={80} /></Field>
+              <Field label="Name"><Input name="name" required minLength={2} maxLength={80} defaultValue={who?.full_name ?? ''} /></Field>
               <Field label="WhatsApp number" hint="10 digits. An existing customer with this number is reused.">
-                <Input name="phone" required inputMode="numeric" pattern="[6-9][0-9]{9}" maxLength={10} placeholder="98XXXXXXXX" />
+                <Input name="phone" required inputMode="numeric" pattern="[6-9][0-9]{9}" maxLength={10} placeholder="98XXXXXXXX" defaultValue={whoPhone} />
               </Field>
               <Field label="Gmail (optional)" hint="If given, they can later sign in with Google and see this plan.">
-                <Input name="email" type="email" maxLength={120} />
+                <Input name="email" type="email" maxLength={120} defaultValue={whoEmail} />
               </Field>
               <Field label="Alternate number (optional)" hint="Saved as a staff note on their customer page.">
                 <Input name="alt_phone" inputMode="numeric" pattern="[6-9][0-9]{9}" maxLength={10} placeholder="98XXXXXXXX" />
@@ -58,12 +71,20 @@ export default async function NewManualOrderPage() {
           </Card>
 
           <Card title="2 · Delivery address">
-            <div className="grid sm:grid-cols-2 gap-3">
-              <Field label="Flat / house no."><Input name="flat" required maxLength={120} /></Field>
-              <Field label="Street"><Input name="street" required minLength={2} maxLength={160} /></Field>
-              <Field label="Area"><Input name="area" required minLength={2} maxLength={80} /></Field>
+            {saved.length > 0 && (
+              <Field label="Saved address" hint="Pick one to reuse it (keeps its own delivery number), or choose New address and fill in the fields below.">
+                <Select name="address_id" defaultValue={saved[0].id} options={[
+                  ...saved.map((a) => ({ value: a.id, label: `${a.flat}, ${a.street}, ${a.area} ${a.pincode}` })),
+                  { value: '', label: 'New address' },
+                ]} />
+              </Field>
+            )}
+            <div className={`grid sm:grid-cols-2 gap-3${saved.length ? ' mt-3' : ''}`}>
+              <Field label="Flat / house no."><Input name="flat" required={!saved.length} maxLength={120} /></Field>
+              <Field label="Street"><Input name="street" required={!saved.length} minLength={2} maxLength={160} /></Field>
+              <Field label="Area"><Input name="area" required={!saved.length} minLength={2} maxLength={80} /></Field>
               <Field label="Pincode" hint="Must be an active delivery zone.">
-                <Input name="pincode" required inputMode="numeric" pattern="[0-9]{6}" maxLength={6} />
+                <Input name="pincode" required={!saved.length} inputMode="numeric" pattern="[0-9]{6}" maxLength={6} />
               </Field>
               <Field label="Landmark (optional)"><Input name="landmark" maxLength={120} /></Field>
               <Field label="Delivery number (optional)" hint="Who to call at the door. Blank = their WhatsApp number.">

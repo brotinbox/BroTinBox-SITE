@@ -1,7 +1,8 @@
 import 'server-only';
 import { after } from 'next/server';
 import { getSupabaseService } from '@/lib/supabase/admin';
-import { CashfreeError, createOrder, getOrder, getOrderPayments, type CfOrder, type CfPayment } from '@/lib/cashfree';
+import { CashfreeError, createLink, createOrder, getLink, getLinkOrders, getOrder, getOrderPayments, type CfOrder, type CfPayment } from '@/lib/cashfree';
+import { BRAND } from '@/config/brand';
 import { notifyOrderPaid } from '@/lib/notifications/telegram';
 import type { Database, Json } from '@/types/database';
 
@@ -110,12 +111,15 @@ const ATTEMPT_STATUS: Partial<Record<CfPayment['payment_status'], PaymentStatus>
  */
 export async function syncOrderFromCashfree(orderId: string): Promise<SyncState> {
   const db = getSupabaseService();
-  const { data: o } = await db.from('orders').select('id, status, cf_order_id').eq('id', orderId).maybeSingle();
+  const { data: o } = await db.from('orders').select('id, status, cf_order_id, metadata').eq('id', orderId).maybeSingle();
   if (!o) return 'none';
   if (o.status === 'paid') return 'paid';
-  if (!o.cf_order_id) return 'none';
+  // Payments come from our own Cashfree order (pay page) and/or a staff payment link's orders.
+  const linkId = (o.metadata as { cf_link_id?: string } | null)?.cf_link_id;
+  const cfIds = [o.cf_order_id, ...(linkId ? (await getLinkOrders(linkId)).map((x) => x.order_id) : [])].filter((x): x is string => !!x);
+  if (!cfIds.length) return 'none';
 
-  const payments = await getOrderPayments(o.cf_order_id);
+  const payments = (await Promise.all(cfIds.map(getOrderPayments))).flat();
 
   for (const p of payments) {
     const status = ATTEMPT_STATUS[p.payment_status];
@@ -135,7 +139,7 @@ export async function syncOrderFromCashfree(orderId: string): Promise<SyncState>
   const success = payments.find((p) => p.payment_status === 'SUCCESS');
   if (success) {
     if (success.payment_currency && success.payment_currency !== 'INR') {
-      throw new Error(`Unexpected currency ${success.payment_currency} on ${o.cf_order_id}`);
+      throw new Error(`Unexpected currency ${success.payment_currency} on ${success.order_id}`);
     }
     const { error } = await db.rpc('mark_order_paid', {
       p_order: o.id,
@@ -176,5 +180,61 @@ async function notifyPaidOnce(orderId: string) {
     }
   } catch (err) {
     console.error('[Cashfree] Telegram notify error:', err);
+  }
+}
+
+export type LinkResult = { ok: true; url: string } | { ok: false; error: string; paid?: boolean };
+
+/**
+ * Staff "Cashfree link" for an unpaid order: reuses the order's link while it is
+ * ACTIVE, otherwise makes a new one (link ids are single-use). Amount from our DB.
+ */
+export async function ensurePaymentLink(orderId: string): Promise<LinkResult> {
+  const db = getSupabaseService();
+  const { data: o } = await db
+    .from('orders')
+    .select('id, order_number, status, total, expires_at, address_snapshot, metadata, profiles!orders_user_id_fkey(email, full_name, phone)')
+    .eq('id', orderId)
+    .maybeSingle();
+  if (!o) return { ok: false, error: 'Order not found.' };
+  if (o.status === 'paid') return { ok: false, error: 'This order is already paid.', paid: true };
+  if (!UNPAID.includes(o.status)) return { ok: false, error: `This order is ${o.status.replace('_', ' ')}.` };
+
+  const meta = (o.metadata ?? {}) as Record<string, Json>;
+  if (typeof meta.cf_link_id === 'string') {
+    const existing = await getLink(meta.cf_link_id).catch(() => null);
+    if (existing?.link_status === 'ACTIVE' && typeof meta.cf_link_url === 'string') return { ok: true, url: meta.cf_link_url };
+    if (existing?.link_status === 'PAID' && (await syncOrderFromCashfree(o.id)) === 'paid') {
+      return { ok: false, error: 'Cashfree shows this link is paid. The order is now marked paid.', paid: true };
+    }
+  }
+
+  if (new Date(o.expires_at).getTime() - Date.now() < MIN_EXPIRY_MS) {
+    return { ok: false, error: 'This order expires in under 15 minutes. Create a new order instead.' };
+  }
+  const profile = (o as unknown as { profiles: { email: string | null; full_name: string | null; phone: string | null } | null }).profiles;
+  const addr = (o.address_snapshot ?? {}) as { phone?: string; recipient_name?: string };
+  const phone = (profile?.phone || addr.phone || '').replace(/\D/g, '').slice(-10);
+  if (!/^[6-9]\d{9}$/.test(phone)) return { ok: false, error: 'The customer has no valid 10-digit mobile number.' };
+
+  const site = BRAND.siteUrl.replace(/\/+$/, '');
+  try {
+    const link = await createLink({
+      linkId: `${o.order_number}-L${Date.now().toString(36)}`,
+      amount: Number(o.total),
+      purpose: `${BRAND.name} order ${o.order_number}`,
+      expiresAt: new Date(o.expires_at).toISOString(),
+      customer: { phone, name: addr.recipient_name || profile?.full_name, email: profile?.email && !/@phone\.brotinbox\.invalid$/.test(profile.email) ? profile.email : null },
+      returnUrl: `${site}/orders`,
+      notifyUrl: site.startsWith('https://') ? `${site}/api/webhooks/cashfree` : undefined,
+    });
+    const { error } = await db.from('orders')
+      .update({ metadata: { ...meta, cf_link_id: link.link_id, cf_link_url: link.link_url } })
+      .eq('id', o.id).in('status', UNPAID);
+    if (error) throw error;
+    return { ok: true, url: link.link_url };
+  } catch (e) {
+    console.error('[Cashfree] create link failed', e);
+    return { ok: false, error: e instanceof CashfreeError ? `Cashfree: ${e.message}` : 'Could not create the payment link. Try again.' };
   }
 }

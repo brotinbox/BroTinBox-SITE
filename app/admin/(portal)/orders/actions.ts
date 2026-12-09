@@ -7,7 +7,7 @@ import { fail, ok, staffAction, type ActionResult } from '@/lib/admin/actions';
 import { redirect } from 'next/navigation';
 import { getSupabaseService } from '@/lib/supabase/admin';
 import { CACHE_KEYS, invalidate } from '@/lib/cache/redis';
-import { syncOrderFromCashfree } from '@/lib/payments/cashfree-checkout';
+import { ensurePaymentLink, syncOrderFromCashfree } from '@/lib/payments/cashfree-checkout';
 import { adminHref } from '@/lib/admin/paths';
 import { CheckoutError, quoteCart, type Cart } from '@/lib/checkout/quote';
 import { loadCustomItems } from '@/lib/checkout/custom';
@@ -66,6 +66,18 @@ export async function recheckCashfree(_prev: ActionResult | null, fd: FormData):
   });
 }
 
+/** Makes (or reuses) a Cashfree payment link for an unpaid order; the order page shows it to send. */
+export async function createPaymentLink(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {
+  const id = idSchema.safeParse(fd.get('order_id'));
+  if (!id.success) return fail('Invalid order.');
+  return staffAction('orders.write', async () => {
+    const r = await ensurePaymentLink(id.data);
+    if (r.ok) return ok('Payment link ready. Send it on WhatsApp below.');
+    if (r.paid) await invalidate(CACHE_KEYS.overview, CACHE_KEYS.revenue30, CACHE_KEYS.forecast7);
+    return r.paid ? ok(r.error) : fail(r.error);
+  });
+}
+
 // ---------------------------------------------------------------------------
 // WhatsApp / phone orders: staff enter name, address and plan; the customer
 // account, address and order are created exactly as a website checkout would.
@@ -80,11 +92,12 @@ const manualOrderSchema = z.object({
   alt_phone: z.union([z.literal(''), z.string().regex(/^[6-9]\d{9}$/)]),
   alt_label: z.string().max(40),
   email: z.union([z.literal(''), z.string().trim().toLowerCase().email().max(120)]),
-  flat: z.string().trim().min(1).max(120),
-  street: z.string().trim().min(2).max(160),
+  address_id: z.union([z.literal(''), z.string().uuid()]),
+  flat: z.string().trim().max(120),
+  street: z.string().trim().max(160),
   landmark: z.string().max(120),
-  area: z.string().trim().min(2).max(80),
-  pincode: z.string().regex(/^\d{6}$/),
+  area: z.string().trim().max(80),
+  pincode: z.union([z.literal(''), z.string().regex(/^\d{6}$/)]),
   type: z.enum(['trial', 'single', 'weekly', 'monthly']),
   diet: z.enum(['veg', 'non_veg']),
   box: z.enum(['regular', 'custom']),
@@ -161,10 +174,14 @@ async function tatkalPrecheck(slots: ('lunch' | 'dinner')[]): Promise<string | n
 }
 
 export async function createManualOrder(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {
-  const v = manualOrderSchema.safeParse(Object.fromEntries(['name', 'phone', 'delivery_phone', 'alt_phone', 'alt_label', 'email','flat', 'street', 'landmark', 'area', 'pincode', 'type', 'diet', 'box', 'meals', 'start', 'payment', 'reference', 'extra_trial', 'extra_trial_reason', 'tatkal']
+  const v = manualOrderSchema.safeParse(Object.fromEntries(['name', 'phone', 'delivery_phone', 'alt_phone', 'alt_label', 'email', 'address_id', 'flat', 'street', 'landmark', 'area', 'pincode', 'type', 'diet', 'box', 'meals', 'start', 'payment', 'reference', 'extra_trial', 'extra_trial_reason', 'tatkal']
     .map((k) => [k, String(fd.get(k) ?? '')])));
   if (!v.success) return fail('Check the form: name, 10-digit WhatsApp number, flat, street, area, 6-digit pincode and plan are needed. Delivery / alternate numbers must be 10 digits if given.');
   const f = v.data;
+  // A new address needs all its fields; a saved one (from the customer page) needs none.
+  if (!f.address_id && (!f.flat || f.street.length < 2 || f.area.length < 2 || !f.pincode)) {
+    return fail('Fill in the address: flat, street, area and 6-digit pincode.');
+  }
   const reference = cleanText(f.reference, 60) || (f.payment === 'cash' ? 'CASH' : '');
   if (f.payment !== 'unpaid' && reference.length < 4) return fail('Enter the UPI / transaction reference you verified, or choose “Not paid yet”.');
   const extraTrial = f.type === 'trial' && f.extra_trial === 'on';
@@ -184,13 +201,19 @@ export async function createManualOrder(_prev: ActionResult | null, fd: FormData
   let orderId: string | null = null;
   const result = await staffAction('orders.write', async (staff) => {
     const db = getSupabaseService();
-    const { data: zone } = await db.from('delivery_zones').select('id').eq('pincode', f.pincode).eq('is_active', true).order('tier').limit(1).maybeSingle();
-    if (!zone) return fail(`We don't deliver to ${f.pincode} yet. Add it under Delivery zones first.`);
+    const { data: saved } = f.address_id
+      ? await db.from('addresses').select('id, user_id, pincode').eq('id', f.address_id).maybeSingle()
+      : { data: null };
+    if (f.address_id && !saved) return fail('That saved address was not found. Pick another or add a new one.');
+    const pincode = saved?.pincode ?? f.pincode;
+    const { data: zone } = await db.from('delivery_zones').select('id').eq('pincode', pincode).eq('is_active', true).order('tier').limit(1).maybeSingle();
+    if (!zone) return fail(`We don't deliver to ${pincode} yet. Add it under Delivery zones first.`);
 
     try {
-      const userId = await findOrCreateCustomer(cleanText(f.name, 80), f.phone, f.email);
+      // A saved address (from the customer page) books for the account that owns it.
+      const userId = saved ? saved.user_id : await findOrCreateCustomer(cleanText(f.name, 80), f.phone, f.email);
       const { count } = await db.from('addresses').select('id', { count: 'exact', head: true }).eq('user_id', userId).eq('is_default', true);
-      const { data: address, error: addrErr } = await db.from('addresses').insert({
+      const { data: address, error: addrErr } = saved ? { data: { id: saved.id }, error: null } : await db.from('addresses').insert({
         user_id: userId,
         label: 'Home',
         recipient_name: cleanText(f.name, 80),

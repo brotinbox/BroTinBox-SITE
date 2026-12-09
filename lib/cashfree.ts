@@ -155,6 +155,40 @@ export const createRefund = (input: { orderId: string; refundId: string; amount:
 export const getOrderRefunds = (orderId: string) =>
   request<CfRefund[]>(`/orders/${encodeURIComponent(orderId)}/refunds`);
 
+// Payment Links: a hosted pay page staff send on WhatsApp (no sign-in needed).
+// Each payment on a link runs on a Cashfree-made order, listed by getLinkOrders.
+export type CfLink = { link_id: string; link_url: string; link_status: 'ACTIVE' | 'PAID' | 'EXPIRED' | 'CANCELLED' | string };
+
+export function createLink(input: {
+  linkId: string; amount: number; purpose: string; expiresAt: string;
+  customer: { phone: string; name?: string | null; email?: string | null };
+  returnUrl: string; notifyUrl?: string;
+}) {
+  return request<CfLink>('/links', {
+    method: 'POST',
+    body: {
+      link_id: input.linkId,
+      link_amount: input.amount,
+      link_currency: 'INR',
+      link_purpose: input.purpose,
+      link_expiry_time: input.expiresAt,
+      link_partial_payments: false,
+      customer_details: {
+        customer_phone: input.customer.phone,
+        ...(input.customer.name && { customer_name: input.customer.name }),
+        ...(input.customer.email && { customer_email: input.customer.email }),
+      },
+      link_notify: { send_sms: false, send_email: false }, // staff send it on WhatsApp
+      link_meta: { return_url: input.returnUrl, ...(input.notifyUrl && { notify_url: input.notifyUrl }) },
+    },
+  });
+}
+
+export const getLink = (linkId: string) => request<CfLink>(`/links/${encodeURIComponent(linkId)}`);
+
+export const getLinkOrders = (linkId: string) =>
+  request<{ order_id: string }[]>(`/links/${encodeURIComponent(linkId)}/orders`);
+
 /**
  * Webhook signature: base64(HMAC-SHA256(timestamp + rawBody, secret key)).
  * Must be computed on the body exactly as received, before JSON parsing.

@@ -20,7 +20,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'invalid signature' }, { status: 401 });
   }
 
-  let payload: { type?: string; data?: { order?: { order_id?: string }; payment?: { cf_payment_id?: string | number }; refund?: { cf_refund_id?: string | number } } };
+  let payload: { type?: string; data?: { link_id?: string; order?: { order_id?: string; order_tags?: { link_id?: string } | null }; payment?: { cf_payment_id?: string | number }; refund?: { cf_refund_id?: string | number } } };
   try {
     payload = JSON.parse(raw);
   } catch {
@@ -29,6 +29,8 @@ export async function POST(req: NextRequest) {
 
   const type = payload.type ?? 'unknown';
   const cfOrderId = payload.data?.order?.order_id;
+  // Staff payment links: Cashfree makes its own order, so match on the link id we saved.
+  const linkId = payload.data?.link_id ?? payload.data?.order?.order_tags?.link_id;
   const ref = payload.data?.payment?.cf_payment_id ?? payload.data?.refund?.cf_refund_id ?? timestamp;
   const eventId = `${type}:${cfOrderId ?? '-'}:${ref}`;
   const db = getSupabaseService();
@@ -52,9 +54,12 @@ export async function POST(req: NextRequest) {
       .eq('provider', 'cashfree').eq('event_id', eventId);
 
   // Dashboard test events and orders from other systems: acknowledge and stop.
-  const { data: order } = cfOrderId
+  let { data: order } = cfOrderId
     ? await db.from('orders').select('id').eq('cf_order_id', cfOrderId).maybeSingle()
     : { data: null };
+  if (!order && linkId) {
+    ({ data: order } = await db.from('orders').select('id').eq('metadata->>cf_link_id', linkId).maybeSingle());
+  }
   if (!order) {
     await finish(null);
     return NextResponse.json({ ok: true, ignored: true });

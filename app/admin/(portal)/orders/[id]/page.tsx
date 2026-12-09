@@ -6,7 +6,8 @@ import { getSupabaseServer } from '@/lib/supabase/server';
 import { adminHref } from '@/lib/admin/paths';
 import { Card, DataTable, PageHeader, StatusBadge, fmtDate, inr } from '@/components/admin/ui';
 import { ActionForm, Field, Input, Select, SubmitButton } from '@/components/admin/forms';
-import { cancelOrder, markOrderPaid, moveOrderToToday, recheckCashfree } from '../actions';
+import { cancelOrder, createPaymentLink, markOrderPaid, moveOrderToToday, recheckCashfree } from '../actions';
+import { isCashfreeConfigured } from '@/lib/cashfree';
 import { getSlotSeats } from '@/lib/capacity';
 import { fmtClock, nowIst, tatkalSettings } from '@/lib/admin/tatkal';
 import { trialClaims, type TrialClaim } from '@/lib/admin/trials';
@@ -70,6 +71,25 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
     : tatkal.slots.find((x) => x.seatsLeft <= 0) ? `No seat left today for ${tatkal.slots.filter((x) => x.seatsLeft <= 0).map((x) => x.slot).join(' and ')}. Raise today’s capacity on the Capacity page if the kitchen can take one more.`
     : null);
   const addr = o.address_snapshot as Record<string, string> | null;
+
+  // Send for payment (unpaid only): plain UPI message, or a Cashfree link that confirms itself.
+  let sendPay: null | { wa: string; upiText: string | null; linkText: string | null; cfReady: boolean } = null;
+  if (unpaid && staff.can('orders.write')) {
+    const [{ data: paySetting }, cfReady] = await Promise.all([
+      supabase.from('site_settings').select('value').eq('key', 'payment').maybeSingle(),
+      isCashfreeConfigured(),
+    ]);
+    const pay = (paySetting?.value ?? {}) as { upi_id?: string; payee_name?: string };
+    const first = (addr?.recipient_name || o.profiles?.full_name || '').trim().split(/\s+/)[0];
+    const hi = `Hi${first ? ` ${first}` : ''}, your BroTin Box order ${o.order_number} is ${inr(o.total)}.`;
+    const num = (o.profiles?.phone || addr?.phone || '').replace(/\D/g, '').slice(-10);
+    sendPay = {
+      wa: num ? `https://wa.me/91${num}?text=` : 'https://wa.me/?text=',
+      upiText: pay.upi_id ? `${hi} Please pay to UPI ID ${pay.upi_id}${pay.payee_name ? ` (${pay.payee_name})` : ''} and send the screenshot here.` : null,
+      linkText: o.metadata?.cf_link_url ? `${hi} Pay here: ${o.metadata.cf_link_url}` : null,
+      cfReady,
+    };
+  }
 
   return (
     <>
@@ -174,10 +194,51 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
             </Card>
           )}
 
-          {o.cf_order_id && (
+          {sendPay && (
+            <Card title="Send for payment">
+              <div className="space-y-4 text-sm">
+                <div className="space-y-1.5">
+                  <p className="font-semibold">Plain UPI</p>
+                  {sendPay.upiText ? (
+                    <>
+                      <p className="text-xs text-gray-600">{sendPay.upiText}</p>
+                      <a href={sendPay.wa + encodeURIComponent(sendPay.upiText)} target="_blank" rel="noopener noreferrer"
+                        className="inline-flex items-center px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-600 text-white hover:bg-emerald-700">Send UPI details on WhatsApp</a>
+                      <p className="text-[11px] text-gray-500">When the money arrives, check it in your UPI app and use Mark as paid below.</p>
+                    </>
+                  ) : (
+                    <p className="text-xs text-amber-800">Add your UPI ID in <Link href={adminHref('/settings')} className="underline">Settings › Payments</Link> first.</p>
+                  )}
+                </div>
+                <div className="space-y-1.5 border-t border-gray-100 pt-3">
+                  <p className="font-semibold">Cashfree link</p>
+                  {!sendPay.cfReady ? (
+                    <p className="text-xs text-amber-800">Cashfree keys are not set for the current mode.</p>
+                  ) : (
+                    <>
+                      {sendPay.linkText && (
+                        <>
+                          <p className="font-mono text-xs break-all select-all">{o.metadata.cf_link_url}</p>
+                          <a href={sendPay.wa + encodeURIComponent(sendPay.linkText)} target="_blank" rel="noopener noreferrer"
+                            className="inline-flex items-center px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-600 text-white hover:bg-emerald-700">Send link on WhatsApp</a>
+                        </>
+                      )}
+                      <ActionForm action={createPaymentLink}>
+                        <input type="hidden" name="order_id" value={o.id} />
+                        <SubmitButton variant={sendPay.linkText ? 'secondary' : undefined} pendingText="Creating…">{sendPay.linkText ? 'Check link' : 'Create Cashfree link'}</SubmitButton>
+                      </ActionForm>
+                      <p className="text-[11px] text-gray-500">They pay by UPI or card without signing in. The order turns paid by itself and the meals are scheduled.</p>
+                    </>
+                  )}
+                </div>
+              </div>
+            </Card>
+          )}
+
+          {(o.cf_order_id || o.metadata?.cf_link_id) && (
             <Card title="Cashfree">
-              <p className="text-xs text-gray-500">Cashfree order ID</p>
-              <p className="font-mono text-sm select-all">{o.cf_order_id}</p>
+              <p className="text-xs text-gray-500">{o.cf_order_id ? 'Cashfree order ID' : 'Cashfree link ID'}</p>
+              <p className="font-mono text-sm select-all">{o.cf_order_id || o.metadata.cf_link_id}</p>
               {o.status !== 'paid' && staff.can('orders.mark_paid') && (
                 <ActionForm action={recheckCashfree} className="mt-3">
                   <input type="hidden" name="order_id" value={o.id} />
