@@ -162,13 +162,16 @@ export const GUIDE_TOPICS: GuideTopic[] = [
     id: 'whatsapp-order', section: 'orders', title: 'Take an order on WhatsApp or phone',
     steps: [
       'Ask for: name, full address with pincode, plan (trial / single / weekly / monthly, veg or non-veg, lunch / dinner / both) and start date. A Gmail is optional (lets them sign in later).',
-      'Orders & payments → New WhatsApp order. It creates their account, address and plan with website prices.',
+      'Orders & payments → New WhatsApp order. It goes step by step like the website: plan (trial, single, weekly, monthly or Instant for today), box and meals, sides & juices, customer and address, then review & pay with the exact total. It creates their account, address and plan with website prices.',
+      'Box & meals: tap the first delivery day on the calendar (open days only). Weekly and monthly show their days: tap one to skip it, down to 3 of 6 (weekly) or 24 of 26 (monthly). Skipped days are not charged; for a Mon to Fri monthly, untick the Saturdays here.',
+      'Sides & juices: tap ADD and + for how many with the box each day (charged × days). Assorted juices gives a different juice each day.',
+      'Paid on GPay / PhonePe? On Review & pay pick “Paid by UPI” and paste the UPI transaction ID (GPay: open the payment, 12 digits). Already created the order? Open it → Confirm payment → same ID → Mark as paid.',
       'Existing customer? Open their customer page → Book order. Their name, number and saved addresses are filled in; pick a saved address to reuse it.',
       'Choose “Not paid yet”. On the order page, “Send for payment” has two ways: Plain UPI (sends your UPI ID and the total on WhatsApp; when the money arrives, Mark as paid with the reference) or Cashfree link (Create Cashfree link → Send link on WhatsApp; they pay by UPI or card without signing in and the order turns paid by itself). If they already paid, pick the method and enter the reference on the form.',
       'Box → “Custom bowl (standard)” books the standard bowl for the diet (single, weekly or monthly; lunch or dinner, not both). It works even while the Custom box is off on the website, so use it for test orders. A single box needs that day’s dishes ticked on the Custom box page.',
     ],
     href: '/orders/new',
-    keywords: 'whatsapp order phone order manual order new order chat offline custom bowl test order book order for customer payment link cashfree link upi send pay link collect payment',
+    keywords: 'whatsapp order phone order manual order new order chat offline custom bowl test order book order for customer payment link cashfree link upi send pay link collect payment add-on addon sides juice extra gpay transaction id utr instant step skip day calendar start date saturday',
   },
   {
     id: 'cancel-order', section: 'orders', title: 'Cancel an unpaid order',
