@@ -6,15 +6,15 @@ import { adminHref } from '@/lib/admin/paths';
 import { addDays, rotationDayNumber, todayIST, weekdayLabel } from '@/lib/menu/rotation';
 import { ButtonLink, Card, EmptyState, PageHeader, fmtDate } from '@/components/admin/ui';
 import { ActionForm, Field, Input, Select, SubmitButton } from '@/components/admin/forms';
-import { addClosure, addSwap, removeClosure, removeOverride, removeSwap, saveOverride } from './actions';
+import { addClosure, addSwap, removeClosure, removeOverride, removeSwap, saveOverride, setDayJuice } from './actions';
 import { sortSwaps, swapDish } from '@/lib/menu/swaps';
 
 export const metadata = { title: 'Menu calendar' };
 
 const SLOTS = ['lunch', 'dinner'] as const;
 const DIETS = [['non_veg', 'Non-veg'], ['veg', 'Veg']] as const;
-const PARTS = [['main_id', 'Main'], ['protein_side_id', 'Protein side'], ['legume_id', 'Legume'], ['salad_id', 'Salad'], ['carb_id', 'Carb']] as const;
-const CAT_FOR: Record<string, string> = { main_id: 'main', protein_side_id: 'protein_side', legume_id: 'legume', salad_id: 'salad', carb_id: 'carb' };
+const PARTS = [['main_id', 'Main'], ['protein_side_id', 'Protein side'], ['legume_id', 'Legume'], ['salad_id', 'Salad'], ['carb_id', 'Carb'], ['fruit_id', 'Fruit']] as const;
+const CAT_FOR: Record<string, string> = { main_id: 'main', protein_side_id: 'protein_side', legume_id: 'legume', salad_id: 'salad', carb_id: 'carb', fruit_id: 'fruit' };
 
 export default async function MenuCalendarPage({ searchParams }: { searchParams: Promise<{ from?: string }> }) {
   const staff = await requireStaff('menu.read');
@@ -25,13 +25,26 @@ export default async function MenuCalendarPage({ searchParams }: { searchParams:
   const end = days[days.length - 1];
 
   const supabase = await getSupabaseServer();
-  const [rotation, overrides, closures, items, swapRows] = await Promise.all([
-    supabase.from('menu_rotation').select('day_number, diet, slot, main_id, protein_side_id, salad_id, legume_id, carb_id'),
+  const [rotation, overrides, closures, items, swapRows, juiceRows, dayJuiceRows] = await Promise.all([
+    supabase.from('menu_rotation').select('*'), // '*': works before and after 0070 adds fruit_id
     supabase.from('menu_overrides').select('*').gte('menu_date', start).lte('menu_date', end),
     supabase.from('kitchen_closures').select('*').gte('closed_date', todayIST()).order('closed_date'),
     supabase.from('menu_items').select('id, code, name, category, is_veg, is_active').order('code'),
     supabase.from('menu_swaps').select('*').order('effective_from').order('created_at'),
+    supabase.from('addons').select('id, name, price, is_active').eq('type', 'drink').order('sort_order'),
+    // Own query so the page still works before migration 0068 adds the column.
+    supabase.from('menu_rotation').select('day_number, juice_id'),
   ]);
+  const juiceName = new Map((juiceRows.data ?? []).map((j) => [j.id, j.name]));
+  // Dinner gets the next juice on sale in shop order (lib/juice-rotation.ts).
+  const onSale = (juiceRows.data ?? []).filter((j) => j.is_active);
+  const dinnerJuice = (id?: string) => {
+    const i = onSale.findIndex((j) => j.id === id);
+    return i < 0 ? undefined : onSale[(i + 1) % onSale.length].name;
+  };
+  const dayJuice = new Map((dayJuiceRows.error ? [] : dayJuiceRows.data ?? []).filter((r) => r.juice_id).map((r) => [r.day_number, r.juice_id!]));
+  const juiceOptions = [{ value: '', label: 'No juice of the day' },
+    ...(juiceRows.data ?? []).filter((j) => j.is_active).map((j) => ({ value: j.id, label: `${j.name} · ₹${j.price}` }))];
   // Before migration 0048 runs the table is missing: treat as no swaps.
   const swaps = swapRows.error ? [] : sortSwaps(swapRows.data ?? []);
 
@@ -71,7 +84,7 @@ export default async function MenuCalendarPage({ searchParams }: { searchParams:
   ];
   const today = todayIST();
 
-  const CAT_LABEL: Record<string, string> = { main: 'Main', protein_side: 'Protein side', legume: 'Legume', salad: 'Salad', carb: 'Carb' };
+  const CAT_LABEL: Record<string, string> = { main: 'Main', protein_side: 'Protein side', legume: 'Legume', salad: 'Salad', carb: 'Carb', fruit: 'Fruit' };
   const dishOptions = (activeOnly: boolean) => (items.data ?? [])
     .filter((i) => !activeOnly || i.is_active)
     .map((i) => ({ value: i.id, label: `${CAT_LABEL[i.category] ?? i.category} · ${i.code} · ${i.name}${i.is_veg ? '' : ' (non-veg)'}` }));
@@ -100,6 +113,26 @@ export default async function MenuCalendarPage({ searchParams }: { searchParams:
               {n === null ? <p className="text-sm text-gray-500">Sunday · kitchen closed</p>
                 : closure ? <p className="text-sm text-rose-700 font-semibold">Closed: {closure.reason}</p>
                 : (
+                  <>
+                  <div className="mb-3 flex flex-wrap items-center gap-2 text-xs">
+                    <span className="font-bold text-gray-700">Juices:</span>
+                    <span className="text-gray-900">
+                      Lunch {juiceName.get(dayJuice.get(n) ?? '') ?? 'none'}
+                      {dinnerJuice(dayJuice.get(n)) && <> · Dinner {dinnerJuice(dayJuice.get(n))}</>}
+                    </span>
+                    {canWrite && !dayJuiceRows.error && (
+                      <details className="group">
+                        <summary className="list-none cursor-pointer text-primary font-bold [&::-webkit-details-marker]:hidden">
+                          <span className="group-open:hidden">Change</span><span className="hidden group-open:inline">Close</span>
+                        </summary>
+                        <ActionForm action={setDayJuice} className="mt-2 flex flex-wrap items-center gap-2">
+                          <input type="hidden" name="day_number" value={n} />
+                          <Select name="juice_id" defaultValue={dayJuice.get(n) ?? ''} className="!py-1.5 !text-xs" options={juiceOptions} />
+                          <SubmitButton pendingText="Saving…">Save lunch juice for rotation day {n}</SubmitButton>
+                        </ActionForm>
+                      </details>
+                    )}
+                  </div>
                   <div className="grid md:grid-cols-2 xl:grid-cols-4 gap-3">
                     {SLOTS.flatMap((slot) => DIETS.map(([diet, label]) => {
                       const m = resolve(date, diet, slot)!;
@@ -155,6 +188,7 @@ export default async function MenuCalendarPage({ searchParams }: { searchParams:
                       );
                     }))}
                   </div>
+                  </>
                 )}
             </Card>
           );

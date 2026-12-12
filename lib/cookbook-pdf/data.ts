@@ -16,6 +16,7 @@ export const COOKBOOK_GROUPS = [
   ['legume', 'Legumes & sprouts'],
   ['salad', 'Salads'],
   ['carb', 'Carbs'],
+  ['fruit', 'Fruits'],
 ] as const;
 
 export type PdfImage = { data: Buffer; format: 'jpg' | 'png' };

@@ -9,7 +9,9 @@ import { fullSlots, slotFullMessage } from '@/lib/capacity';
 import { sameDayProblem, todayIst } from '@/lib/same-day';
 import { quoteCustomBox } from '@/lib/checkout/custom';
 import type { CustomPlan, CustomSpec } from '@/lib/custom-box';
-import { ASSORTED_ID, rotationPick } from '@/lib/juice-rotation';
+import { ASSORTED_ID, assortedDay } from '@/lib/juice-rotation';
+import { getMenuSnapshot } from '@/lib/data/catalog';
+import { rotationDayNumber } from '@/lib/menu/rotation';
 
 /**
  * Server-side pricing. The browser sends WHAT the customer chose; the server
@@ -254,14 +256,20 @@ export async function quoteCart(cart: Cart, userId: string | null, opts: QuoteOp
     }
   }
 
-  // Assorted juices: day N gets the Nth juice of the live list, each at its own price.
+  // Assorted juices: each date gets the menu calendar's juice of the day (0068), each at its own price.
   const dayAddons: Quote['dayAddons'] = [];
   if (assorted) {
-    const { data: juices } = await db.from('addons').select('id, name, price').eq('type', 'drink').eq('is_active', true).order('sort_order');
+    const [{ data: juices }, menu] = await Promise.all([
+      db.from('addons').select('id, name, price').eq('type', 'drink').eq('is_active', true).order('sort_order'),
+      getMenuSnapshot(),
+    ]);
     if (!juices?.length) throw new CheckoutError('Juices are not available right now. Please remove them and try again.');
-    dates.forEach((_, i) => dayAddons.push({ addon_id: rotationPick(juices, i).id, qty: assorted, slot: addonSlot, day: i + 1 }));
+    const juiceOfDay = new Map((menu?.dayJuices ?? []).map((d) => [d.day_number, d.juice_id]));
+    // 2+ a day get different juices; with lunch + dinner they alternate between the two meals.
+    dates.forEach((d, i) => assortedDay(juices, juiceOfDay.get(rotationDayNumber(d.date) ?? 0), i, assorted, addonSlot === 'dinner' ? 1 : 0).forEach((j, k) =>
+      dayAddons.push({ addon_id: j.id, qty: 1, slot: cart.mealsPerDay === 2 && k % 2 ? 'dinner' : addonSlot, day: i + 1 })));
     for (const j of juices) {
-      const n = dayAddons.filter((d) => d.addon_id === j.id).length * assorted;
+      const n = dayAddons.filter((d) => d.addon_id === j.id).length;
       if (n) lines.push({ item_type: 'addon', ref_id: j.id, name: `${j.name} (assorted) × ${n}`, qty: n, unit_price: Number(j.price), total: round2(Number(j.price) * n) });
     }
   }

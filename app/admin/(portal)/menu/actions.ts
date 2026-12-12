@@ -36,11 +36,11 @@ export async function saveOverride(_p: ActionResult | null, fd: FormData): Promi
     menu_date: isoDate,
     diet: z.enum(['veg', 'non_veg']),
     slot: z.enum(['lunch', 'dinner']),
-    main_id: optId, protein_side_id: optId, salad_id: optId, legume_id: optId, carb_id: optId,
+    main_id: optId, protein_side_id: optId, salad_id: optId, legume_id: optId, carb_id: optId, fruit_id: optId,
   }).safeParse(Object.fromEntries(fd));
   if (!parsed.success) return fail('Check the date, diet and slot.');
   const v = parsed.data;
-  if (![v.main_id, v.protein_side_id, v.salad_id, v.legume_id, v.carb_id].some(Boolean)) {
+  if (![v.main_id, v.protein_side_id, v.salad_id, v.legume_id, v.carb_id, v.fruit_id].some(Boolean)) {
     // Every part set back to "Keep": drop that date's change, if there is one.
     return staffAction('menu.write', async () => {
       const supabase = await getSupabaseServer();
@@ -133,7 +133,7 @@ export async function removeSwap(_p: ActionResult | null, fd: FormData): Promise
 }
 
 const PARTS_OR = (id: string) =>
-  `main_id.eq.${id},protein_side_id.eq.${id},salad_id.eq.${id},legume_id.eq.${id},carb_id.eq.${id}`;
+  `main_id.eq.${id},protein_side_id.eq.${id},salad_id.eq.${id},legume_id.eq.${id},carb_id.eq.${id},fruit_id.eq.${id}`;
 
 export async function addClosure(_p: ActionResult | null, fd: FormData): Promise<ActionResult> {
   const date = isoDate.safeParse(fd.get('closed_date'));
@@ -207,7 +207,7 @@ export async function saveDish(_p: ActionResult | null, fd: FormData): Promise<A
 /** Code prefix per category, matching the workbook (NVM1, VM2, CD1, LG1, SL1, CB1). */
 function codePrefix(category: string, isVeg: boolean): string {
   if (category === 'main') return isVeg ? 'VM' : 'NVM';
-  return ({ protein_side: 'CD', legume: 'LG', salad: 'SL', carb: 'CB' } as Record<string, string>)[category];
+  return ({ protein_side: 'CD', legume: 'LG', salad: 'SL', carb: 'CB', fruit: 'FR' } as Record<string, string>)[category];
 }
 
 /**
@@ -217,7 +217,7 @@ function codePrefix(category: string, isVeg: boolean): string {
  */
 export async function createDish(_p: ActionResult | null, fd: FormData): Promise<ActionResult> {
   const parsed = z.object({
-    category: z.enum(['main', 'protein_side', 'legume', 'salad', 'carb']),
+    category: z.enum(['main', 'protein_side', 'legume', 'salad', 'carb', 'fruit']),
     diet: z.enum(['veg', 'non_veg']),
     name: z.string().trim().min(2).max(120),
     description: z.string().max(600).optional(),
@@ -345,4 +345,19 @@ export async function setRecipeVerified(_p: ActionResult | null, fd: FormData): 
     if (!data?.length) return fail('Save the recipe first.');
     return ok(on ? 'Marked as checked with mum.' : 'Check removed.');
   });
+}
+
+/** Juice of the day for one rotation day (all four boxes). New assorted-juice orders follow it. */
+export async function setDayJuice(_p: ActionResult | null, fd: FormData): Promise<ActionResult> {
+  const parsed = z.object({ day_number: z.coerce.number().int().min(1).max(30), juice_id: optId }).safeParse(Object.fromEntries(fd));
+  if (!parsed.success) return fail('Pick a juice.');
+  const { day_number, juice_id } = parsed.data;
+  return staffAction('menu.write', async () => {
+    const supabase = await getSupabaseServer();
+    const { error } = await supabase.from('menu_rotation').update({ juice_id }).eq('day_number', day_number);
+    if (error) throw error;
+    return ok(juice_id
+      ? `Juice set for rotation day ${day_number}. Orders already paid keep their juices.`
+      : `No juice of the day on rotation day ${day_number} now.`);
+  }, { tags: MENU_TAGS });
 }

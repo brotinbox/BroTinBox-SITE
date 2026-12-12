@@ -25,7 +25,7 @@ export function PlanDetails({ plan, editHref }: { plan: CartPlan; editHref: stri
       const menu = getMenuForDate(d.date, d.diet === 'veg' ? 'veg' : 'non-veg');
       const slots = (plan.mealsPerDay === 2 ? [menu.lunch, menu.dinner] : [plan.slot === 'dinner' ? menu.dinner : menu.lunch])
         .map((b) => ({ slot: b.slot, ...boxView(b, plan.boxSize === 'lite' ? 'lite' : 'regular') }));
-      return { ...d, slots };
+      return { ...d, slots, juice: { lunch: menu.juice?.name, dinner: menu.dinnerJuice?.name } };
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, plan, menuVersion]);
@@ -63,6 +63,11 @@ export function PlanDetails({ plan, editHref }: { plan: CartPlan; editHref: stri
                   </span>
                 </div>
               ))}
+              {r.slots.some((b) => r.juice[b.slot]) && (
+                <p className="mt-1 text-[11px] text-gray-500">
+                  Juice of the day: {r.slots.map((b) => `${plan.mealsPerDay === 2 ? `${b.slot} ` : ''}${r.juice[b.slot] ?? '-'}`).join(' · ')}
+                </p>
+              )}
             </li>
           ))}
         </ul>

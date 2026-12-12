@@ -22,7 +22,7 @@ export default async function DishEditPage({ params, searchParams }: { params: P
 
   const supabase = await getSupabaseServer();
   const stockNamesP = stockDb().from('ingredients').select('name').eq('is_active', true).order('name');
-  const usedIn = `main_id.eq.${id},protein_side_id.eq.${id},salad_id.eq.${id},legume_id.eq.${id},carb_id.eq.${id}`;
+  const usedIn = `main_id.eq.${id},protein_side_id.eq.${id},salad_id.eq.${id},legume_id.eq.${id},carb_id.eq.${id},fruit_id.eq.${id}`;
   const [{ data: d }, { data: c }, { data: recipeRow }, { data: versions }, { data: rotUse }, { data: ovrUse }, swapRes, { data: allItems }] = await Promise.all([
     supabase.from('menu_items').select('*').eq('id', id).maybeSingle(),
     supabase.from('menu_item_costs').select('*').eq('menu_item_id', id).maybeSingle(),

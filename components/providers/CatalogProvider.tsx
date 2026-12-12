@@ -17,17 +17,19 @@ import type { TrialOffer } from '@/lib/data/catalog';
  */
 export type CatalogMenu = {
   items: { id: string; code: string; name: string; category: string; grams: number; calories: number; protein: number; carbs: number; fat: number; fiber: number; allergens: string[]; description: string | null; image_url: string | null }[];
-  rotation: { day_number: number; diet: string; slot: string; main_id: string; protein_side_id: string; salad_id: string; legume_id: string; carb_id: string }[];
-  overrides: { menu_date: string; diet: string; slot: string; main_id: string | null; protein_side_id: string | null; salad_id: string | null; legume_id: string | null; carb_id: string | null }[];
+  rotation: { day_number: number; diet: string; slot: string; main_id: string; protein_side_id: string; salad_id: string; legume_id: string; carb_id: string; fruit_id?: string | null }[];
+  overrides: { menu_date: string; diet: string; slot: string; main_id: string | null; protein_side_id: string | null; salad_id: string | null; legume_id: string | null; carb_id: string | null; fruit_id?: string | null }[];
   closures: { closed_date: string; reason: string }[];
   swaps?: { effective_from: string; old_item_id: string; new_item_id: string; diet: string | null; slot: string | null; created_at: string }[];
+  dayJuices?: { day_number: number; juice_id: string }[];
+  juices?: { id: string; slug: string; name: string; price: number; image_url: string | null; calories: number | null }[];
   version: string;
 };
 export type Faq = { id: string; question: string; answer: string };
 type Catalog = { pricing: typeof PRICING; trialOffer: TrialOffer | null; faqs: Faq[] };
 
 const CATEGORY: Record<string, MenuItem['category']> = {
-  main: 'main', protein_side: 'protein-side', salad: 'salad', legume: 'legume', carb: 'carb',
+  main: 'main', protein_side: 'protein-side', salad: 'salad', legume: 'legume', carb: 'carb', fruit: 'fruit',
 };
 
 function toLiveMenu(m: CatalogMenu): LiveMenuData {
@@ -40,15 +42,23 @@ function toLiveMenu(m: CatalogMenu): LiveMenuData {
       allergens: i.allergens as Allergen[], description: i.description ?? '', image: i.image_url ?? '',
     } satisfies MenuItem])),
     rotation: new Map(m.rotation.map((r) => [`${r.day_number}|${r.diet}|${r.slot}`, {
-      main: c(r.main_id)!, proteinSide: c(r.protein_side_id)!, salad: c(r.salad_id)!, legume: c(r.legume_id)!, carb: c(r.carb_id)!,
+      main: c(r.main_id)!, proteinSide: c(r.protein_side_id)!, salad: c(r.salad_id)!, legume: c(r.legume_id)!, carb: c(r.carb_id)!, fruit: c(r.fruit_id ?? null),
     }])),
     overrides: new Map(m.overrides.map((o) => [`${o.menu_date}|${o.diet}|${o.slot}`, {
-      main: c(o.main_id), proteinSide: c(o.protein_side_id), salad: c(o.salad_id), legume: c(o.legume_id), carb: c(o.carb_id),
+      main: c(o.main_id), proteinSide: c(o.protein_side_id), salad: c(o.salad_id), legume: c(o.legume_id), carb: c(o.carb_id), fruit: c(o.fruit_id ?? null),
     }])),
     closures: new Map(m.closures.map((x) => [x.closed_date, x.reason])),
     // Swaps by dish code, oldest first (the server already sorted them).
     swaps: (m.swaps ?? []).map((x) => ({ ...x, old_item_id: c(x.old_item_id) ?? '', new_item_id: c(x.new_item_id) ?? '' }))
       .filter((x) => x.old_item_id && x.new_item_id),
+    juices: new Map((m.dayJuices ?? []).flatMap((d) => {
+      const list = m.juices ?? [];
+      const i = list.findIndex((x) => x.id === d.juice_id);
+      if (i < 0) return [];
+      // Dinner gets the next juice in shop order (same rule as checkout, lib/juice-rotation.ts).
+      const view = (j: (typeof list)[number]) => ({ id: j.id, slug: j.slug, name: j.name, price: j.price, image: j.image_url ?? '', calories: j.calories });
+      return [[d.day_number, { lunch: view(list[i]), dinner: view(list[(i + 1) % list.length]) }] as const];
+    })),
   };
 }
 

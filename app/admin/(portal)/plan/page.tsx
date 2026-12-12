@@ -7,12 +7,13 @@ import { adminHref } from '@/lib/admin/paths';
 import { Card, EmptyState, PageHeader, StatCard, StatusBadge, fmtDate } from '@/components/admin/ui';
 import { DatePicker, isIsoDate } from '@/components/admin/DatePicker';
 import { PrintButton } from '@/components/admin/PrintButton';
+import { rotationDayNumber } from '@/lib/menu/rotation';
 
 export const metadata = { title: 'Day plan' };
 
 type Slot = 'lunch' | 'dinner';
 type Diet = 'veg' | 'non_veg';
-type MenuRow = { is_closed: boolean; name: string | null; main_id: string | null; protein_side_id: string | null; salad_id: string | null; legume_id: string | null; carb_id: string | null };
+type MenuRow = { is_closed: boolean; name: string | null; main_id: string | null; protein_side_id: string | null; salad_id: string | null; legume_id: string | null; carb_id: string | null; fruit_id?: string | null };
 
 const RUNS: { slot: Slot; title: string }[] = [
   { slot: 'lunch', title: 'Morning run · Lunch' },
@@ -37,7 +38,7 @@ export default async function DayPlanPage({ searchParams }: { searchParams: Prom
 
   const combos = [['non_veg', 'lunch'], ['veg', 'lunch'], ['non_veg', 'dinner'], ['veg', 'dinner']] as const;
   // The dish table is small, so it is read in the same batch instead of after the menus.
-  const [{ data: deliveryData }, offCount, pending, { data: itemData }, ...menus] = await Promise.all([
+  const [{ data: deliveryData }, offCount, pending, { data: itemData }, { data: drinkData }, dayJuiceRow, ...menus] = await Promise.all([
     supabase
       .from('deliveries')
       .select('id, slot, status, diet, is_egg_free, skip_legume, double_main, is_make_up, box_size, custom_spec, metadata, address_snapshot, delivery_addons(qty, addons(name)), delivery_zones(area)' as '*')
@@ -48,6 +49,8 @@ export default async function DayPlanPage({ searchParams }: { searchParams: Prom
       ? supabase.from('orders').select('id', { count: 'exact', head: true }).in('status', ['created', 'pending_payment'])
       : Promise.resolve({ count: 0 }),
     supabase.from('menu_items').select('id, code, name'),
+    supabase.from('addons').select('id, name').eq('type', 'drink').eq('is_active', true).order('sort_order'),
+    supabase.from('menu_rotation').select('juice_id').eq('day_number', rotationDayNumber(date) ?? 0).not('juice_id', 'is', null).limit(1).maybeSingle(),
     ...combos.map(([diet, slot]) => supabase.rpc('get_menu_for_date', { p_date: date, p_diet: diet, p_slot: slot })),
   ]);
 
@@ -59,6 +62,11 @@ export default async function DayPlanPage({ searchParams }: { searchParams: Prom
   const closed = menuFor.size > 0 && [...menuFor.values()].every((m) => m.is_closed);
 
   const items = new Map((itemData ?? []).map((i) => [i.id, i]));
+  // Juices of the day (0068): lunch = the calendar's juice, dinner = the next one on sale.
+  const drinks = drinkData ?? [];
+  const ji = drinks.findIndex((d) => d.id === dayJuiceRow.data?.juice_id);
+  const juiceOf: Record<Slot, string | undefined> = ji < 0 ? { lunch: undefined, dinner: undefined }
+    : { lunch: drinks[ji].name, dinner: drinks[(ji + 1) % drinks.length].name };
   const name = (id: string | null) => (id ? items.get(id)?.name : undefined);
 
   // Box contents, mirroring the cook sheet rules (egg-free → extra legume instead of eggs).
@@ -82,6 +90,7 @@ export default async function DayPlanPage({ searchParams }: { searchParams: Prom
     if (m.legume_id && !r.skip_legume) out.push(`${eggSide && r.is_egg_free ? '2× ' : ''}${name(m.legume_id)}`);
     if (m.salad_id) out.push(name(m.salad_id)!);
     if (m.carb_id) out.push(name(m.carb_id)!);
+    if (m.fruit_id) out.push(name(m.fruit_id)!);
     return out.filter(Boolean);
   };
 
@@ -119,6 +128,7 @@ export default async function DayPlanPage({ searchParams }: { searchParams: Prom
           <div className="grid max-md:grid-cols-[minmax(0,1fr)] lg:grid-cols-2 gap-4 mb-6">
             {(['lunch', 'dinner'] as const).map((slot) => (
               <Card key={slot} title={slot === 'lunch' ? 'Lunch menu · morning run' : 'Dinner menu · evening run'}>
+                {juiceOf[slot] && <p className="text-xs text-gray-600 mb-2">Juice of the day: <b className="text-gray-900">{juiceOf[slot]}</b> (only for customers who ordered juice)</p>}
                 <div className="grid sm:grid-cols-2 gap-3 text-sm">
                   {combos.filter(([, s]) => s === slot).map(([diet]) => {
                     const m = menuFor.get(`${diet}-${slot}`);
@@ -131,7 +141,7 @@ export default async function DayPlanPage({ searchParams }: { searchParams: Prom
                         </p>
                         {m && !m.is_closed ? (
                           <ul className="text-gray-800 space-y-0.5">
-                            {[m.main_id, m.protein_side_id, m.legume_id, m.salad_id, m.carb_id].map((id) => id && <li key={id}>{name(id)}</li>)}
+                            {[m.main_id, m.protein_side_id, m.legume_id, m.salad_id, m.carb_id, m.fruit_id].map((id) => id && <li key={id}>{name(id)}</li>)}
                           </ul>
                         ) : <p className="text-gray-400">No menu set</p>}
                       </div>
@@ -149,9 +159,19 @@ export default async function DayPlanPage({ searchParams }: { searchParams: Prom
               const area = r.delivery_zones?.area || r.address_snapshot?.area || 'Unknown area';
               byArea.set(area, [...(byArea.get(area) ?? []), r]);
             });
+            // Juices and sides for this run, so the kitchen sees what to make without adding up boxes.
+            const extras = new Map<string, number>();
+            list.forEach((r) => ((r.delivery_addons ?? []) as { qty: number; addons: { name: string } | null }[])
+              .forEach((x) => x.addons && extras.set(x.addons.name, (extras.get(x.addons.name) ?? 0) + x.qty)));
             return (
               <section key={slot} className="mb-8 break-inside-avoid">
                 <h2 className="font-heading font-black text-lg mb-3">{title} · {list.length} boxes</h2>
+                {extras.size > 0 && (
+                  <p className="mb-3 text-sm">
+                    <span className="font-bold">Juices &amp; sides to make: </span>
+                    {[...extras.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([n, q]) => `${q}× ${n}`).join(' · ')}
+                  </p>
+                )}
                 {list.length === 0 ? (
                   <Card><EmptyState title="No boxes in this run" /></Card>
                 ) : (

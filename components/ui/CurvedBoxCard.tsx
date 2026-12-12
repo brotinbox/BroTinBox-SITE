@@ -162,6 +162,13 @@ export function CurvedBoxCard({
             <div className="hidden sm:block mt-3.5">
               <MacroLine {...meal.totals} />
             </div>
+
+            {menu.juice && (
+              <p className="mt-1.5 sm:mt-2.5 text-[11px] sm:text-xs text-gray-500 line-clamp-1">
+                Juices: <span className="font-bold text-gray-800">{menu.juice.name}</span> lunch
+                {menu.dinnerJuice && <> · <span className="font-bold text-gray-800">{menu.dinnerJuice.name}</span> dinner</>}
+              </p>
+            )}
           </div>
         </div>
 
@@ -401,9 +408,22 @@ function BoxSheet({ menu, dayInfo, diet, onClose }: {
 
         {/* Body */}
         <div className="overflow-y-auto flex-1 p-4 space-y-3">
-          <Section title="What's inside" note="5 items, each weighed on a kitchen scale.">
+          <Section title="What's inside" note="6 items, each weighed on a kitchen scale.">
             <BoxContents box={meal} photo={false} />
           </Section>
+
+          {menu.juice && (
+            <Section title="Juices of the day" note="Add them at checkout. Assorted juices follow this calendar.">
+              <p className="text-sm font-bold text-gray-900">
+                Lunch: {menu.juice.name} <span className="font-semibold text-gray-500">· ₹{menu.juice.price}</span>
+              </p>
+              {menu.dinnerJuice && (
+                <p className="text-sm font-bold text-gray-900">
+                  Dinner: {menu.dinnerJuice.name} <span className="font-semibold text-gray-500">· ₹{menu.dinnerJuice.price}</span>
+                </p>
+              )}
+            </Section>
+          )}
 
           <Section title="How do you want it?">
             <div className="grid gap-2" role="radiogroup" aria-label="How do you want it">

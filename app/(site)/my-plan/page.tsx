@@ -5,16 +5,24 @@ import { dayWord, getUpcomingMeals } from '@/lib/customer/data';
 import { AccountShell } from '@/components/account/AccountNav';
 import { MealCard } from '@/components/account/MealCard';
 import { getMyTrialStatus, type MyTrialStatus } from '@/lib/checkout/trial';
+import { getSupabaseServer } from '@/lib/supabase/server';
+import { todayIST } from '@/lib/menu/rotation';
+import { dayLabel } from '@/lib/admin/day-label';
 
 export const metadata = { title: 'My meals', robots: { index: false } };
 export const dynamic = 'force-dynamic';
 
 export default async function MyMealsPage() {
   const profile = await requireCustomer('/my-plan');
-  const [meals, trial] = await Promise.all([
+  const supabase = await getSupabaseServer();
+  const [meals, trial, { data: credits }] = await Promise.all([
     getUpcomingMeals(profile.id, 80),
     getMyTrialStatus(profile.id).catch((): MyTrialStatus => ({ state: 'available' })),
+    // Saved meals staff kept on the account (0065); RLS lets the owner read their own.
+    supabase.from('meal_credits').select('id, slot, expires_on').eq('user_id', profile.id)
+      .is('used_at', null).gte('expires_on', todayIST()).order('expires_on'),
   ]);
+  const saved = credits ?? [];
   const trialUsed = trial.state === 'used';
 
   const byDate = new Map<string, typeof meals>();
@@ -24,6 +32,16 @@ export default async function MyMealsPage() {
   return (
     <AccountShell current="/my-plan" title="My meals"
       subtitle={meals.length ? `${coming} meal${coming === 1 ? '' : 's'} coming up · change any until 9 PM the night before` : undefined}>
+      {saved.length > 0 && (
+        <div className="mb-5 rounded-2xl border border-gray-200 bg-white p-4">
+          <p className="font-heading font-black text-sm text-gray-900">
+            {saved.length} saved meal{saved.length === 1 ? '' : 's'}
+          </p>
+          <p className="text-xs text-gray-500 mt-0.5">
+            We add {saved.length === 1 ? 'it' : 'them'} to your next plan, juice included. Use by {dayLabel(saved[0].expires_on)}.
+          </p>
+        </div>
+      )}
       {meals.length === 0 ? (
         <div className="rounded-2xl border border-gray-200 bg-white p-6 text-center space-y-3">
           <span className="mx-auto w-12 h-12 rounded-2xl bg-sand text-ink flex items-center justify-center"><CalendarX className="w-5 h-5" /></span>

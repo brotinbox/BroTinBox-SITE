@@ -23,7 +23,8 @@ import { cn } from '@/lib/utils';
 import { useSavedLocation } from '@/lib/location';
 import { storedReferral } from '@/lib/referral';
 import { SLOT_TIME } from '@/lib/meal-display';
-import { ASSORTED_ID, addonTotal } from '@/lib/juice-rotation';
+import { ASSORTED_ID, addonTotal, assortedDay } from '@/lib/juice-rotation';
+import { getMenuForDate } from '@/lib/menu-engine';
 
 const inr = (n: number) => `₹${n.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
 const shortDate = (iso: string) =>
@@ -77,7 +78,14 @@ export default function CheckoutPage() {
   // Plans of 2+ days also get "Assorted juices" first in the juice row.
   const juices = catalog.filter((c) => c.type === 'drink');
   const assorted: CheckoutAddon | null = juices.length > 1 && (cartPlan?.days.length ?? 0) > 1
-    ? { ...juices[0], id: ASSORTED_ID, name: 'Assorted juices', note: 'A different juice each day', rotation: juices.map((j) => j.price) }
+    ? {
+        ...juices[0], id: ASSORTED_ID, name: 'Assorted juices', note: 'The juice of the day from the menu',
+        // Same pick as the server (lib/checkout/quote.ts): each date's juice of the day, else the cycle.
+        rotation: cartPlan!.days.map((d, i) => {
+          const id = getMenuForDate(d.date, d.diet === 'veg' ? 'veg' : 'non-veg').juice?.slug; // checkout juice ids are slugs
+          return assortedDay(juices, id, i, juices.length, cartPlan!.mealsPerDay === 1 && cartPlan!.slot === 'dinner' ? 1 : 0).map((j) => j.price);
+        }),
+      }
     : null;
 
   // ----- coupon, offers consent

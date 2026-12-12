@@ -9,7 +9,7 @@ import { PdfLinks } from '@/components/admin/PdfLinks';
 
 export const metadata = { title: 'Cook book' };
 
-const GROUPS = [['main', 'Mains'], ['protein_side', 'Protein sides (eggs / curd)'], ['legume', 'Legumes & sprouts'], ['salad', 'Salads'], ['carb', 'Carbs']] as const;
+const GROUPS = [['main', 'Mains'], ['protein_side', 'Protein sides (eggs / curd)'], ['legume', 'Legumes & sprouts'], ['salad', 'Salads'], ['carb', 'Carbs'], ['fruit', 'Fruits']] as const;
 
 export default async function CookBookPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
   const staff = await requireStaff('menu.read');

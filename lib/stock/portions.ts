@@ -15,7 +15,7 @@ export type SheetRow = {
 export type DishInfo = { id: string; code: string; name: string; category: string; grams: number };
 export type DayMenu = {
   main_id: string | null; protein_side_id: string | null; legume_id: string | null;
-  salad_id: string | null; carb_id: string | null; is_closed?: boolean;
+  salad_id: string | null; carb_id: string | null; fruit_id?: string | null; is_closed?: boolean;
 } | null | undefined;
 export type Spare = { slot: 'lunch' | 'dinner'; diet: 'veg' | 'non_veg'; spares: number; used: number };
 export type Portion = { full: number; lite: number; liteEq: number };
@@ -56,6 +56,7 @@ export function countDishPortions(rows: SheetRow[], menus: DayMenu[], items: Map
       add(m.legume_id, r.total - r.skip_legume + (eggs ? r.egg_free : 0), 'full');
       add(m.salad_id, r.total, 'full');
       add(m.carb_id, r.total, 'full');
+      add(m.fruit_id ?? null, r.total, 'full'); // fruit: Full box only (0070)
     }
   });
   // Spare full boxes for same-day orders are cooked on top of the booked boxes.
@@ -68,7 +69,7 @@ export function countDishPortions(rows: SheetRow[], menus: DayMenu[], items: Map
     const n = sp ? Math.max(sp.spares - sp.used, 0) : 0;
     if (!m || m.is_closed || n <= 0) return;
     unsoldSpares += n;
-    for (const id of [m.main_id, m.protein_side_id, m.legume_id, m.salad_id, m.carb_id]) {
+    for (const id of [m.main_id, m.protein_side_id, m.legume_id, m.salad_id, m.carb_id, m.fruit_id]) {
       if (!id) continue;
       add(id, n, 'full');
       spareExtra.set(id, (spareExtra.get(id) ?? 0) + n);

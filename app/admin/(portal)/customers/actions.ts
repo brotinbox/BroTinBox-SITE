@@ -70,6 +70,56 @@ export async function staffSkipDelivery(_p: ActionResult | null, fd: FormData): 
   });
 }
 
+export async function staffMoveDelivery(_p: ActionResult | null, fd: FormData): Promise<ActionResult> {
+  const id = uuid.safeParse(fd.get('delivery_id'));
+  const date = isoDate.safeParse(fd.get('date'));
+  if (!id.success) return fail('Invalid meal.');
+  if (!date.success) return fail('Pick a day to move it to.');
+  return staffAction('subscriptions.write', async () => {
+    const supabase = await getSupabaseServer();
+    const { error } = await supabase.rpc('admin_move_delivery', { p_delivery: id.data, p_date: date.data });
+    if (error) throw error;
+    return ok(`Meal moved to ${date.data}. Its juices and sides moved with it.`);
+  });
+}
+
+export async function staffSaveMealCredit(_p: ActionResult | null, fd: FormData): Promise<ActionResult> {
+  const id = uuid.safeParse(fd.get('delivery_id'));
+  if (!id.success) return fail('Invalid meal.');
+  const reason = cleanText(fd.get('reason'), 300);
+  return staffAction('subscriptions.write', async () => {
+    const supabase = await getSupabaseServer();
+    const { data, error } = await supabase.rpc('admin_save_meal_credit', { p_delivery: id.data, p_reason: reason });
+    if (error) throw error;
+    const d = data as { expires_on?: string } | null;
+    return ok(`Saved as a meal credit (use by ${d?.expires_on ?? 'in 60 days'}). Its juices and sides are saved too.`);
+  });
+}
+
+export async function staffUseMealCredits(_p: ActionResult | null, fd: FormData): Promise<ActionResult> {
+  const sub = uuid.safeParse(fd.get('subscription_id'));
+  if (!sub.success) return fail('Invalid plan.');
+  return staffAction('subscriptions.write', async () => {
+    const supabase = await getSupabaseServer();
+    const { data, error } = await supabase.rpc('admin_use_meal_credits', { p_sub: sub.data });
+    if (error) throw error;
+    const d = data as { used?: number; end_date?: string } | null;
+    return ok(`${d?.used ?? 0} meal credit${d?.used === 1 ? '' : 's'} added to the end of this plan (now ends ${d?.end_date ?? ''}).`);
+  });
+}
+
+export async function staffSetSaturdaysOff(_p: ActionResult | null, fd: FormData): Promise<ActionResult> {
+  const sub = uuid.safeParse(fd.get('subscription_id'));
+  if (!sub.success) return fail('Invalid plan.');
+  const off = fd.get('off') === 'true';
+  return staffAction('subscriptions.write', async () => {
+    const supabase = await getSupabaseServer();
+    const { error } = await supabase.rpc('admin_set_saturdays_off', { p_sub: sub.data, p_off: off });
+    if (error) throw error;
+    return ok(off ? 'Saturdays off. New make-up meals will land on Mon to Fri.' : 'Saturdays back on.');
+  });
+}
+
 export async function staffPause(_p: ActionResult | null, fd: FormData): Promise<ActionResult> {
   const sub = uuid.safeParse(fd.get('subscription_id'));
   const from = isoDate.safeParse(fd.get('from'));

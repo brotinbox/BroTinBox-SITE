@@ -84,7 +84,7 @@ export type CartPlan = {
 };
 
 /** A side or juice in the cart: `qty` rides with one box on every delivery day. */
-export type CartAddon = { id: string; qty: number; name: string; price: number; image?: string; type: 'side' | 'drink'; rotation?: number[] };
+export type CartAddon = { id: string; qty: number; name: string; price: number; image?: string; type: 'side' | 'drink'; rotation?: number[][] };
 
 export const MAX_ADDON_QTY = 5;
 

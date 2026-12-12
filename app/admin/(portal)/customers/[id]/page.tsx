@@ -13,8 +13,10 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { getSupabaseService } from '@/lib/supabase/admin';
 import { heardFromLabel } from '@/lib/heard-from';
 import {
-  addNote, setBlocked, setTags, staffAddCredit, staffCancelSubscription, staffPause, staffResume, staffSkipDelivery,
+  addNote, setBlocked, setTags, staffAddCredit, staffCancelSubscription, staffPause, staffResume, staffSetSaturdaysOff, staffSkipDelivery, staffUseMealCredits,
 } from '../actions';
+import { PlanCalendar, type CalendarMeal } from './PlanCalendar';
+import { dayLabel } from '@/lib/admin/day-label';
 
 export const metadata = { title: 'Customer' };
 
@@ -149,6 +151,29 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
   const live = (subs.data ?? []).filter((x) => x.status === 'active' || x.status === 'paused');
   const canWrite = staff.can('subscriptions.write');
 
+  // Plan calendar + meal credits (0065). Second round trip: needs the live plan ids.
+  const liveIds = live.map((x) => x.id);
+  const [calRes, closuresRes, creditsRes] = await Promise.all([
+    liveIds.length
+      ? supabase.from('deliveries').select('id, delivery_date, slot, status, is_make_up, metadata, delivery_addons(qty, addons(name))' as '*')
+          .in('subscription_id', liveIds).order('delivery_date')
+      : Promise.resolve({ data: [] }),
+    supabase.from('kitchen_closures').select('closed_date').gte('closed_date', today),
+    supabase.from('meal_credits').select('*').eq('user_id', id).order('created_at', { ascending: false }).limit(20),
+  ]);
+  const calendarMeals: CalendarMeal[] = ((calRes.data ?? []) as any[])
+    .filter((r) => r.status !== 'cancelled' || r.metadata?.meal_credit_id)
+    .map((r) => ({
+      id: r.id, date: r.delivery_date, slot: r.slot, status: r.status, makeUp: r.is_make_up,
+      credited: Boolean(r.metadata?.meal_credit_id),
+      extras: ((r.delivery_addons ?? []) as { qty: number; addons: { name: string } | null }[])
+        .filter((x) => x.addons).map((x) => `${x.qty}× ${x.addons!.name}`),
+    }));
+  const credits = creditsRes.data ?? [];
+  const openCredits = credits.filter((c) => !c.used_at && c.expires_on >= today);
+  const creditExtras = (c: { addons: unknown }) =>
+    ((c.addons ?? []) as { name?: string; qty?: number }[]).map((a) => `${a.qty ?? 1}× ${a.name ?? 'add-on'}`).join(', ');
+
   return (
     <>
       <PageHeader
@@ -231,9 +256,57 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
                   <Input name="reason" maxLength={500} placeholder="Reason" />
                   <SubmitButton variant="danger" confirm={{ eyebrow: 'Cancel plan', tone: 'danger', title: 'Cancel this plan?', message: 'Future meals are removed. Refunds are manual. This can’t be undone.', confirmLabel: 'Cancel plan', cancelLabel: 'Keep plan' }}>Cancel plan</SubmitButton>
                 </ActionForm>
+                <ActionForm action={staffSetSaturdaysOff} className="space-y-2">
+                  <input type="hidden" name="subscription_id" value={sub.id} />
+                  <input type="hidden" name="off" value={(sub.excluded_weekdays ?? []).includes(6) ? 'false' : 'true'} />
+                  <p className="text-xs font-bold text-gray-700">Mon to Fri</p>
+                  <p className="text-xs text-gray-500">{(sub.excluded_weekdays ?? []).includes(6) ? 'Saturdays are off: make-up meals land on Mon to Fri.' : 'Saturdays are on. Turn off for a Mon to Fri plan. Saturday meals already booked stay; move them below.'}</p>
+                  <SubmitButton variant="secondary">{(sub.excluded_weekdays ?? []).includes(6) ? 'Turn Saturdays back on' : 'Turn Saturdays off'}</SubmitButton>
+                </ActionForm>
+                {openCredits.length > 0 && (
+                  <ActionForm action={staffUseMealCredits} className="space-y-2">
+                    <input type="hidden" name="subscription_id" value={sub.id} />
+                    <p className="text-xs font-bold text-gray-700">Meal credits</p>
+                    <p className="text-xs text-gray-500">{openCredits.length} saved meal{openCredits.length === 1 ? '' : 's'}. Adds them, with their juices, to the end of this plan.</p>
+                    <SubmitButton variant="secondary" confirm={{ eyebrow: 'Meal credits', title: `Add ${openCredits.length} saved meal${openCredits.length === 1 ? '' : 's'} to this plan?`, message: 'They go at the end of the plan and the end date moves out.', confirmLabel: 'Use credits' }}>Use credits</SubmitButton>
+                  </ActionForm>
+                )}
               </div>
             </Card>
           ))}
+
+          {/* Plan calendar: drag/tap to move, skip, save as credit */}
+          {calendarMeals.length > 0 && (
+            <Card title="Plan calendar" padded={false}>
+              <PlanCalendar
+                meals={calendarMeals}
+                closed={(closuresRes.data ?? []).map((c) => c.closed_date)}
+                saturdaysOff={live.some((x) => (x.excluded_weekdays ?? []).includes(6))}
+                today={today}
+                canWrite={canWrite}
+              />
+            </Card>
+          )}
+
+          {/* Meal credits */}
+          {credits.length > 0 && (
+            <Card title={`Meal credits · ${openCredits.length} to use`} padded={false}>
+              <DataTable
+                rows={credits as any[]}
+                rowKey={(r) => r.id}
+                columns={[
+                  { header: 'From', cell: (r) => <span className="whitespace-nowrap">{dayLabel(r.from_date)}</span> },
+                  { header: 'Meal', cell: (r) => <span className="text-xs capitalize">{r.slot} · {r.diet.replace('_', '-')}{creditExtras(r) ? ` · ${creditExtras(r)}` : ''}</span> },
+                  { header: 'Reason', cell: (r) => <span className="text-xs">{r.reason ?? '—'}</span> },
+                  { header: 'Status', cell: (r) => r.used_at
+                    ? <span className="text-xs">Used {fmtDate(r.used_at)}</span>
+                    : r.expires_on < today
+                      ? <span className="text-xs text-rose-700">Expired {dayLabel(r.expires_on)}</span>
+                      : <span className="text-xs text-emerald-700">Use by {dayLabel(r.expires_on)}</span> },
+                ]}
+              />
+            </Card>
+          )}
 
           {/* Upcoming meals */}
           <Card title="Upcoming meals" padded={false}>
@@ -242,7 +315,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
               rowKey={(r) => r.id}
               empty={<EmptyState title="No upcoming meals" />}
               columns={[
-                { header: 'Date', cell: (r) => <span className="whitespace-nowrap">{fmtDate(r.delivery_date)}</span> },
+                { header: 'Date', cell: (r) => <span className="whitespace-nowrap">{dayLabel(r.delivery_date)}</span> },
                 { header: 'Slot', cell: (r) => <span className="capitalize">{r.slot}</span> },
                 { header: 'Box', cell: (r) => <span className="text-xs">{r.diet.replace('_', '-')}{r.is_egg_free ? ' · egg-free' : ''}{r.skip_legume ? ' · no legume' : ''}{r.is_make_up ? ' · make-up' : ''}</span> },
                 { header: 'Status', cell: (r) => <StatusBadge value={r.status} /> },

@@ -7,9 +7,9 @@ import { ButtonLink, Card, DataTable, PageHeader, StatusBadge, inr } from '@/com
 
 export const metadata = { title: 'Dishes' };
 
-const GROUPS = [['main', 'Mains'], ['protein_side', 'Protein sides (eggs / curd)'], ['legume', 'Legumes & sprouts'], ['salad', 'Salads'], ['carb', 'Carbs']] as const;
+const GROUPS = [['main', 'Mains'], ['protein_side', 'Protein sides (eggs / curd)'], ['legume', 'Legumes & sprouts'], ['salad', 'Salads'], ['carb', 'Carbs'], ['fruit', 'Fruits']] as const;
 
-const GROUP_NOUN: Record<string, string> = { main: 'main', protein_side: 'protein side', legume: 'legume', salad: 'salad', carb: 'carb' };
+const GROUP_NOUN: Record<string, string> = { main: 'main', protein_side: 'protein side', legume: 'legume', salad: 'salad', carb: 'carb', fruit: 'fruit' };
 
 export default async function DishesPage() {
   const staff = await requireStaff('menu.read');
@@ -17,12 +17,12 @@ export default async function DishesPage() {
   const [{ data: items }, { data: costs }, { data: rotation }, swaps] = await Promise.all([
     supabase.from('menu_items').select('id, code, name, category, cooked_state, calories, protein, carbs, fat, allergens, is_veg, is_active, image_url').order('code'),
     supabase.from('menu_item_costs').select('menu_item_id, cost_per_portion, gas_cost'),
-    supabase.from('menu_rotation').select('main_id, protein_side_id, salad_id, legume_id, carb_id'),
+    supabase.from('menu_rotation').select('main_id, protein_side_id, salad_id, legume_id, carb_id, fruit_id'),
     supabase.from('menu_swaps').select('new_item_id'),
   ]);
   // Dishes the 30-day menu uses; the rest only appear through date changes.
   const inRotation = new Set([
-    ...(rotation ?? []).flatMap((r) => [r.main_id, r.protein_side_id, r.salad_id, r.legume_id, r.carb_id]),
+    ...(rotation ?? []).flatMap((r) => [r.main_id, r.protein_side_id, r.salad_id, r.legume_id, r.carb_id, r.fruit_id]),
     ...(swaps.error ? [] : swaps.data ?? []).map((s) => s.new_item_id),
   ]);
   const cost = new Map((costs ?? []).map((c) => [c.menu_item_id, Number(c.cost_per_portion) + Number(c.gas_cost)]));

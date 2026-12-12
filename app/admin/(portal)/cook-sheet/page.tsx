@@ -14,7 +14,7 @@ export const metadata = { title: 'Cook sheet' };
 type Row = SheetRow;
 type Item = { id: string; code: string; name: string; category: string; grams: number; cooked_state: string | null; metadata: { raw_qty_g?: number } | null };
 
-const CATEGORY_ORDER = ['main', 'protein_side', 'legume', 'salad', 'carb'];
+const CATEGORY_ORDER = ['main', 'protein_side', 'legume', 'salad', 'carb', 'fruit'];
 
 export default async function CookSheetPage({ searchParams }: { searchParams: Promise<{ date?: string }> }) {
   await requireStaff('cooksheet.read');

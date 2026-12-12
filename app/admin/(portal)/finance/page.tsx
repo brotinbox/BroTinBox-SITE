@@ -423,7 +423,7 @@ async function Bills({ range, href, canWrite }: { range: Range; href: Href; canW
 /* Dish & add-on costs                                                       */
 /* ------------------------------------------------------------------------ */
 
-const CAT_LABEL: Record<string, string> = { main: 'Main', protein_side: 'Protein side', salad: 'Salad', legume: 'Legume', carb: 'Carb' };
+const CAT_LABEL: Record<string, string> = { main: 'Main', protein_side: 'Protein side', salad: 'Salad', legume: 'Legume', carb: 'Carb', fruit: 'Fruit' };
 
 async function Costs({ canWrite }: { canWrite: boolean }) {
   const [dishes, addons, changes] = await Promise.all([listDishCosts(), listAddonCosts(), recentCostChanges(15)]);
@@ -450,7 +450,7 @@ async function Costs({ canWrite }: { canWrite: boolean }) {
                   <Select name="scope" defaultValue="non_veg_main" options={[
                     { value: 'non_veg_main', label: 'Non-veg mains' }, { value: 'veg_main', label: 'Veg mains' },
                     { value: 'protein_side', label: 'Protein sides (eggs, curd)' }, { value: 'salad', label: 'Salads' },
-                    { value: 'legume', label: 'Legumes' }, { value: 'carb', label: 'Carbs' }, { value: 'all', label: 'All dishes' },
+                    { value: 'legume', label: 'Legumes' }, { value: 'carb', label: 'Carbs' }, { value: 'fruit', label: 'Fruits' }, { value: 'all', label: 'All dishes' },
                   ]} />
                 </Field>
                 <Field label="Change %" hint="Use − to lower"><Input type="number" name="pct" step="0.5" min={-50} max={100} required placeholder="10" /></Field>

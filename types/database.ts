@@ -1113,6 +1113,57 @@ export type Database = {
         }
         Relationships: []
       }
+      meal_credits: {
+        Row: {
+          id: string
+          user_id: string
+          from_delivery: string | null
+          from_date: string
+          slot: Database["public"]["Enums"]["meal_slot"]
+          diet: Database["public"]["Enums"]["diet_type"]
+          addons: Json
+          reason: string | null
+          expires_on: string
+          used_at: string | null
+          used_on_sub: string | null
+          used_delivery: string | null
+          created_by: string | null
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          from_delivery?: string | null
+          from_date: string
+          slot: Database["public"]["Enums"]["meal_slot"]
+          diet: Database["public"]["Enums"]["diet_type"]
+          addons?: Json
+          reason?: string | null
+          expires_on: string
+          used_at?: string | null
+          used_on_sub?: string | null
+          used_delivery?: string | null
+          created_by?: string | null
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          user_id?: string
+          from_delivery?: string | null
+          from_date?: string
+          slot?: Database["public"]["Enums"]["meal_slot"]
+          diet?: Database["public"]["Enums"]["diet_type"]
+          addons?: Json
+          reason?: string | null
+          expires_on?: string
+          used_at?: string | null
+          used_on_sub?: string | null
+          used_delivery?: string | null
+          created_by?: string | null
+          created_at?: string
+        }
+        Relationships: []
+      }
       menu_item_costs: {
         Row: {
           cost_per_portion: number
@@ -1215,6 +1266,7 @@ export type Database = {
         Row: {
           carb_id: string | null
           created_at: string
+          fruit_id: string | null
           created_by: string | null
           diet: Database["public"]["Enums"]["diet_type"]
           id: string
@@ -1231,6 +1283,7 @@ export type Database = {
         Insert: {
           carb_id?: string | null
           created_at?: string
+          fruit_id?: string | null
           created_by?: string | null
           diet: Database["public"]["Enums"]["diet_type"]
           id?: string
@@ -1247,6 +1300,7 @@ export type Database = {
         Update: {
           carb_id?: string | null
           created_at?: string
+          fruit_id?: string | null
           created_by?: string | null
           diet?: Database["public"]["Enums"]["diet_type"]
           id?: string
@@ -1355,9 +1409,11 @@ export type Database = {
         Row: {
           carb_id: string
           created_at: string
+          fruit_id: string | null
           day_number: number
           diet: Database["public"]["Enums"]["diet_type"]
           id: string
+          juice_id: string | null
           kitchen_id: string
           legume_id: string
           main_id: string
@@ -1371,9 +1427,11 @@ export type Database = {
         Insert: {
           carb_id: string
           created_at?: string
+          fruit_id?: string | null
           day_number: number
           diet: Database["public"]["Enums"]["diet_type"]
           id?: string
+          juice_id?: string | null
           kitchen_id?: string
           legume_id: string
           main_id: string
@@ -1387,9 +1445,11 @@ export type Database = {
         Update: {
           carb_id?: string
           created_at?: string
+          fruit_id?: string | null
           day_number?: number
           diet?: Database["public"]["Enums"]["diet_type"]
           id?: string
+          juice_id?: string | null
           kitchen_id?: string
           legume_id?: string
           main_id?: string
@@ -2470,6 +2530,22 @@ export type Database = {
         }
         Returns: Json
       }
+      admin_move_delivery: {
+        Args: { p_date: string; p_delivery: string }
+        Returns: Json
+      }
+      admin_save_meal_credit: {
+        Args: { p_delivery: string; p_reason: string }
+        Returns: Json
+      }
+      admin_use_meal_credits: {
+        Args: { p_sub: string }
+        Returns: Json
+      }
+      admin_set_saturdays_off: {
+        Args: { p_off: boolean; p_sub: string }
+        Returns: undefined
+      }
       admin_cancel_order: {
         Args: { p_order: string; p_reason: string }
         Returns: undefined
@@ -2671,6 +2747,7 @@ export type Database = {
         Returns: {
           carb_id: string
           day_number: number
+          fruit_id: string | null
           is_closed: boolean
           is_override: boolean
           legume_id: string
@@ -2940,7 +3017,7 @@ export type Database = {
       discount_type: "flat" | "percentage"
       lead_status: "new" | "contacted" | "converted" | "lost"
       meal_slot: "lunch" | "dinner"
-      menu_category: "main" | "protein_side" | "salad" | "legume" | "carb"
+      menu_category: "main" | "protein_side" | "salad" | "legume" | "carb" | "fruit"
       order_item_type:
         | "meal"
         | "addon"
@@ -3137,7 +3214,7 @@ export const Constants = {
       discount_type: ["flat", "percentage"],
       lead_status: ["new", "contacted", "converted", "lost"],
       meal_slot: ["lunch", "dinner"],
-      menu_category: ["main", "protein_side", "salad", "legume", "carb"],
+      menu_category: ["main", "protein_side", "salad", "legume", "carb", "fruit"],
       order_item_type: ["meal", "addon", "bundle", "fee", "discount", "top_up"],
       order_status: [
         "created",

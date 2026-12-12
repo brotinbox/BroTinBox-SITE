@@ -8,8 +8,8 @@ import { sortSwaps, swapDish, type MenuSwap } from '@/lib/menu/swaps';
 export type MenuDish = { id: string; code: string; name: string; category: string; calories: number; protein: number; carbs: number; fat: number; grams: number; image_url: string | null; allergens: string[] };
 export type ResolvedMenu = { dishes: MenuDish[]; calories: number; protein: number; overridden: boolean };
 
-const PARTS = ['main_id', 'protein_side_id', 'legume_id', 'salad_id', 'carb_id'] as const;
-const ORDER = ['main', 'protein_side', 'legume', 'salad', 'carb'];
+const PARTS = ['main_id', 'protein_side_id', 'legume_id', 'salad_id', 'carb_id', 'fruit_id'] as const;
+const ORDER = ['main', 'protein_side', 'legume', 'salad', 'carb', 'fruit'];
 
 type RotationRow = { day_number: number; diet: string; slot: string } & Partial<Record<(typeof PARTS)[number], string | null>>;
 type OverrideRow = { menu_date: string; diet: string; slot: string } & Partial<Record<(typeof PARTS)[number], string | null>>;
@@ -32,8 +32,8 @@ async function loadMenuData(supabase: SupabaseClient<Database>, from: string, to
     };
   }
   const [rot, ovr, items, swaps] = await Promise.all([
-    supabase.from('menu_rotation').select('day_number, diet, slot, main_id, protein_side_id, legume_id, salad_id, carb_id'),
-    supabase.from('menu_overrides').select('menu_date, diet, slot, main_id, protein_side_id, legume_id, salad_id, carb_id')
+    supabase.from('menu_rotation').select('*'), // '*': works before and after 0070 adds fruit_id
+    supabase.from('menu_overrides').select('*')
       .gte('menu_date', from).lte('menu_date', to),
     supabase.from('menu_items').select('id, code, name, category, calories, protein, carbs, fat, grams, image_url, allergens'),
     supabase.from('menu_swaps').select('effective_from, old_item_id, new_item_id, diet, slot, created_at').lte('effective_from', to),

@@ -26,7 +26,7 @@ export async function generateMetadata({ params }: BoxPageProps): Promise<Metada
 
   return {
     title: `${box.name} (~${box.totals.protein}g Protein, ~${box.totals.calories} kcal) | BroTin Box`,
-    description: `${box.description} 5-item measured breakdown. Delivered fresh across Coimbatore.`,
+    description: `${box.description} 6-item measured breakdown. Delivered fresh across Coimbatore.`,
     openGraph: {
       images: [box.image],
     },

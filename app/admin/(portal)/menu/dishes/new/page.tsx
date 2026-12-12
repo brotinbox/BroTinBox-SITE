@@ -12,6 +12,7 @@ const CATEGORIES = [
   { value: 'legume', label: 'Legume / sprout' },
   { value: 'salad', label: 'Salad' },
   { value: 'carb', label: 'Carb' },
+  { value: 'fruit', label: 'Fruit' },
 ];
 
 export default async function NewDishPage({ searchParams }: { searchParams: Promise<{ category?: string }> }) {

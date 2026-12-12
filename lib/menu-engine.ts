@@ -17,7 +17,7 @@ export interface PortionMacros {
 export interface MenuItem {
   id: string;
   name: string;
-  category: 'main' | 'protein-side' | 'salad' | 'legume' | 'carb';
+  category: 'main' | 'protein-side' | 'salad' | 'legume' | 'carb' | 'fruit';
   grams: number;
   calories: number;
   protein: number;
@@ -37,6 +37,8 @@ export interface BoxMeal {
     salad: MenuItem;
     legume: MenuItem;
     carb: MenuItem;
+    /** 50 g cut fruit (0070). Missing in the bundled fallback menu. */
+    fruit?: MenuItem;
   };
   itemArray: MenuItem[];
   totals: PortionMacros;
@@ -59,7 +61,13 @@ export interface DailyMenuResult {
   dinner: BoxMeal;
   costs?: { procurement: number; gas: number };
   labVerifiedNote: string;
+  /** Juices of the day from the 30-day menu (paid add-ons, not part of the box): lunch, and dinner = next juice. */
+  juice?: DayJuice;
+  dinnerJuice?: DayJuice;
 }
+
+/** id = database id; slug = the id the checkout uses for juices. */
+export type DayJuice = { id: string; slug: string; name: string; price: number; image: string; calories: number | null };
 
 
 // ==========================================
@@ -69,13 +77,14 @@ export interface DailyMenuResult {
 // ==========================================
 
 type SlotKey = 'lunch' | 'dinner';
-type PartCodes = { main?: string | null; proteinSide?: string | null; salad?: string | null; legume?: string | null; carb?: string | null };
+type PartCodes = { main?: string | null; proteinSide?: string | null; salad?: string | null; legume?: string | null; carb?: string | null; fruit?: string | null };
 export type LiveMenuData = {
   items: Map<string, MenuItem>;                 // by code (NVM1, CD2…)
-  rotation: Map<string, Required<PartCodes>>;   // `${day}|${diet}|${slot}`
+  rotation: Map<string, PartCodes>;             // `${day}|${diet}|${slot}`
   overrides: Map<string, PartCodes>;            // `${date}|${diet}|${slot}`
   closures: Map<string, string>;                // date → reason
   swaps?: MenuSwap[];                           // by code, oldest first (lib/menu/swaps.ts)
+  juices?: Map<number, { lunch: DayJuice; dinner: DayJuice }>; // rotation day → juices of the day
 };
 
 let liveMenu: LiveMenuData | null = null;
@@ -315,9 +324,9 @@ export function getMenuForDate(dateInput: Date | string, diet: DietType = 'non-v
       const ovr = live.overrides.get(`${dateStr}|${dbDiet}|${slot}`);
       const pick = (k: keyof PartCodes) =>
         live.items.get((ovr?.[k] ?? swapDish(base?.[k], live.swaps ?? [], dateStr, dbDiet, slot)) as string);
-      const items = { main: pick('main'), proteinSide: pick('proteinSide'), salad: pick('salad'), legume: pick('legume'), carb: pick('carb') };
+      const items = { main: pick('main'), proteinSide: pick('proteinSide'), salad: pick('salad'), legume: pick('legume'), carb: pick('carb'), fruit: pick('fruit') };
       if (!items.main || !items.proteinSide || !items.salad || !items.legume || !items.carb) return null;
-      const itemArray = [items.main, items.proteinSide, items.salad, items.legume, items.carb];
+      const itemArray = [items.main, items.proteinSide, items.salad, items.legume, items.carb, ...(items.fruit ? [items.fruit] : [])];
       const allergens = Array.from(new Set(itemArray.flatMap((it) => it.allergens ?? []))) as Allergen[];
       const meal: BoxMeal = {
         slot,
@@ -354,6 +363,8 @@ export function getMenuForDate(dateInput: Date | string, diet: DietType = 'non-v
         dayNumber30, cycle: Math.floor((dayNumber30 - 1) / 6) + 1, isClosed: false,
         diet, dietTag: diet === 'non-veg' ? 'High-Protein Non-Veg' : 'High-Protein Veg',
         lunch: lunchLive, dinner: dinnerLive, labVerifiedNote,
+        juice: live.juices?.get(dayNumber30)?.lunch,
+        dinnerJuice: live.juices?.get(dayNumber30)?.dinner,
       };
     }
     // Incomplete live data for this day: fall through to the bundled menu.

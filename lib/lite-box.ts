@@ -44,7 +44,7 @@ const scale = (item: MenuItem, f: number): MenuItem => ({
   name: item.category === 'carb' && f === 0.5 ? item.name.replace(/\(2 pieces\)/i, '(1 piece)') : item.name,
 });
 
-export type BoxPart = { key: 'main' | 'proteinSide' | 'salad' | 'legume' | 'carb'; item: MenuItem };
+export type BoxPart = { key: 'main' | 'proteinSide' | 'salad' | 'legume' | 'carb' | 'fruit'; item: MenuItem };
 export type BoxView = {
   parts: BoxPart[];
   totals: { calories: number; protein: number; carbs: number; fat: number };
@@ -61,7 +61,8 @@ export function boxView(box: BoxMeal, size: BoxSize = 'regular', veg = isVegBox(
         ['salad', box.items.salad, 'salad'],
         ['carb', box.items.carb, 'carb'],
       ] as const).map(([key, item, cat]) => ({ key, item: scale(item, liteFactor(cat, item.grams, item.name, veg)) }))
-    : (['main', 'proteinSide', 'salad', 'legume', 'carb'] as const).map((key) => ({ key, item: box.items[key] }));
+    : [...(['main', 'proteinSide', 'salad', 'legume', 'carb'] as const).map((key) => ({ key, item: box.items[key] })),
+       ...(box.items.fruit ? [{ key: 'fruit' as const, item: box.items.fruit }] : [])]; // Full box only
   const totals = parts.reduce(
     (t, { item }) => ({ calories: t.calories + item.calories, protein: t.protein + item.protein, carbs: t.carbs + item.carbs, fat: t.fat + item.fat }),
     { calories: 0, protein: 0, carbs: 0, fat: 0 },

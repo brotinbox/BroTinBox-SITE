@@ -87,6 +87,7 @@ const SCOPES = {
   salad: { label: 'salads', match: (i: Dish) => i.category === 'salad' },
   legume: { label: 'legumes', match: (i: Dish) => i.category === 'legume' },
   carb: { label: 'carbs', match: (i: Dish) => i.category === 'carb' },
+  fruit: { label: 'fruits', match: (i: Dish) => i.category === 'fruit' },
   all: { label: 'all dishes', match: () => true },
 } as const;
 type Dish = { id: string; category: string; is_veg: boolean };

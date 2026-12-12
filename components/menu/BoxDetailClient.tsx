@@ -481,7 +481,7 @@ export function BoxDetailClient({
               </div>
             </div>
             <div className="hidden sm:block text-xs text-gray-500 border-l border-gray-200 pl-4">
-              <span>Includes 5 items • 9 PM night-before cutoff</span>
+              <span>Includes 6 items • 9 PM night-before cutoff</span>
             </div>
           </div>
 

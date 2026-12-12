@@ -181,7 +181,7 @@ export function Segmented<T extends string>({ value, onChange, options }: {
   );
 }
 
-const PART_LABEL = { main: 'Main', proteinSide: 'Protein', salad: 'Salad', legume: 'Legume', carb: 'Carb' } as const;
+const PART_LABEL = { main: 'Main', proteinSide: 'Protein', salad: 'Salad', legume: 'Legume', carb: 'Carb', fruit: 'Fruit' } as const;
 
 /**
  * The items in a box with grams, plus one neutral macro line. Shows the day's
@@ -251,7 +251,7 @@ export function BoxSizeSection({ value, onChange, full, lite, priceNote }: {
     <Section title="Box size" note={extraProtein > 0 ? `The full box has about ${extraProtein} g more protein.` : undefined}>
       <div className="grid gap-2" role="radiogroup" aria-label="Box size">
         <OptionCard selected={value === 'regular'} onClick={() => onChange('regular')} featured
-          title="Full box" note={`5 items · ${g1(full.protein)} g protein · ${Math.round(full.calories)} kcal`} right={price(full)} />
+          title="Full box" note={`6 items · ${g1(full.protein)} g protein · ${Math.round(full.calories)} kcal`} right={price(full)} />
         <OptionCard selected={value === 'lite'} onClick={() => onChange('lite')}
           title="Lite box" note={`Smaller portions · ${g1(lite.protein)} g protein · ${Math.round(lite.calories)} kcal`} right={price(lite)} />
       </div>

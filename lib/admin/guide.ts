@@ -164,7 +164,7 @@ export const GUIDE_TOPICS: GuideTopic[] = [
       'Ask for: name, full address with pincode, plan (trial / single / weekly / monthly, veg or non-veg, lunch / dinner / both) and start date. A Gmail is optional (lets them sign in later).',
       'Orders & payments → New WhatsApp order. It goes step by step like the website: plan (trial, single, weekly, monthly or Instant for today), box and meals, sides & juices, customer and address, then review & pay with the exact total. It creates their account, address and plan with website prices.',
       'Box & meals: tap the first delivery day on the calendar (open days only). Weekly and monthly show their days: tap one to skip it, down to 3 of 6 (weekly) or 24 of 26 (monthly). Skipped days are not charged; for a Mon to Fri monthly, untick the Saturdays here.',
-      'Sides & juices: tap ADD and + for how many with the box each day (charged × days). Assorted juices gives a different juice each day.',
+      'Sides & juices: tap ADD and + for how many with the box each day (charged × days). Assorted juices gives the juice of the day from the Menu calendar on each delivery day; 2 or more a day are all different juices (with lunch + dinner they are split between the meals).',
       'Paid on GPay / PhonePe? On Review & pay pick “Paid by UPI” and paste the UPI transaction ID (GPay: open the payment, 12 digits). Already created the order? Open it → Confirm payment → same ID → Mark as paid.',
       'Existing customer? Open their customer page → Book order. Their name, number and saved addresses are filled in; pick a saved address to reuse it.',
       'Choose “Not paid yet”. On the order page, “Send for payment” has two ways: Plain UPI (sends your UPI ID and the total on WhatsApp; when the money arrives, Mark as paid with the reference) or Cashfree link (Create Cashfree link → Send link on WhatsApp; they pay by UPI or card without signing in and the order turns paid by itself). If they already paid, pick the method and enter the reference on the form.',
@@ -208,12 +208,18 @@ export const GUIDE_TOPICS: GuideTopic[] = [
     keywords: 'customer list search phone name heard from how found us',
   },
   {
-    id: 'customer-actions', section: 'customers', title: 'Skip, pause, add meals or cancel a customer’s plan',
+    id: 'customer-actions', section: 'customers', title: 'Skip, move, pause, add meals or cancel a customer’s plan',
     rows: {
       head: ['To', 'On the customer page'],
       rows: [
         ['Skip a meal', 'Upcoming meals → skip on that day (before 9 PM the night before). A make-up meal is added at the end.'],
         ['Undo a skip', 'Upcoming meals → undo, while it is still before the cutoff.'],
+        ['See the whole plan', 'Plan calendar: every meal by day (L lunch, D dinner) with its juice. Locked = on the kitchen list, dashed blue = saved as credit.'],
+        ['Move a meal to another day', 'Plan calendar → drag the meal onto the new day (computer), or tap the meal, tap Move, then tap the day (phone). There is also a date box. Juices and sides go with it. Not onto a Sunday, a closed day or a day that already has that meal. Moved to today, it goes straight onto today’s cook sheet; moved past the last day, the plan end date moves too.'],
+        ['Carry a meal to the end', 'Plan calendar → tap the meal → Skip, add to end of plan. Same as Skip in the list.'],
+        ['Save a meal for next month', 'Plan calendar → tap the meal → Save as credit. The meal leaves this plan (end date does not grow) and stays on the customer’s account for 60 days with its juice. The customer sees it on My meals.'],
+        ['Use saved meals', 'After they renew: Manage plan → Use credits. All their saved meals go to the end of the new plan, juices included.'],
+        ['Mon to Fri plan', 'Manage plan → Turn Saturdays off. New make-up meals then skip Saturdays. Saturday meals already booked stay, so move them with Move to.'],
         ['Pause', 'Subscriptions → Pause plan with dates. Same number of make-up meals after the pause.'],
         ['Resume early', 'Resume now. Restores paused meals that are still before the cutoff.'],
         ['Give meals back', 'Add meals (e.g. after a failed delivery). They go at the end of the plan.'],
@@ -224,7 +230,7 @@ export const GUIDE_TOPICS: GuideTopic[] = [
       ],
     },
     href: '/customers',
-    keywords: 'skip pause resume cancel plan add meals credit make up block tag note customer request',
+    keywords: 'skip pause resume cancel plan add meals credit make up block tag note customer request move shift reschedule change day date saturday mon to fri weekdays calendar drag drop carry forward next month meal credit saved meals expiry 60 days use credits',
   },
   {
     id: 'subscriptions-page', section: 'customers', title: 'Subscriptions page',
@@ -258,9 +264,9 @@ export const GUIDE_TOPICS: GuideTopic[] = [
   // -------------------------------------------------------------------------
   {
     id: 'day-plan', section: 'kitchen', title: 'Day plan',
-    text: 'Every box for a date, split into the morning run (lunch) and evening run (dinner), grouped by area. Includes meals not locked yet. Use it to plan tomorrow before 9 PM and to print the run sheet.',
+    text: 'Every box for a date, split into the morning run (lunch) and evening run (dinner), grouped by area. Includes meals not locked yet. Each run starts with the juices and sides to make (moved meals bring their juice with them). Use it to plan tomorrow before 9 PM and to print the run sheet.',
     href: '/plan',
-    keywords: 'day plan tomorrow run sheet who gets what list boxes',
+    keywords: 'day plan tomorrow run sheet who gets what list boxes juice juices sides add-on to make today',
   },
   {
     id: 'cook-sheet', section: 'kitchen', title: 'Cook sheet',
@@ -295,10 +301,12 @@ export const GUIDE_TOPICS: GuideTopic[] = [
         ['Change one day’s dish', 'Tap Edit on that lunch or dinner box in the calendar: each part shows “Keep · current dish” or a pick list, then Save. Setting every part back to Keep undoes the change. Or use Change a dish for one date, ideally before 9 PM. A change after the lock (even on the day) also updates the boxes already locked for that slot, so the cook sheet, customer dashboard, Day plan and food cost all show the new dish. Kitchen stock taken at 9 PM is not redone: fix it on the Sunday count. Undo change removes it.'],
         ['Replace a dish for good', 'Replace a dish from a date (swap). Every rotation day with the old dish uses the new one from that date.'],
         ['Holiday / closure', 'Holidays & closures → Add closure. No meals get booked that day.'],
+        ['Fruit', 'Every Full box has 50 g cut fruit (shares the legume compartment; legumes are 50 g). The 30-day menu gives a different fruit at lunch and dinner, banana at lunch only. Mango, jamun and custard apple are seasonal: put them on a date with Edit → Fruit. Lite boxes have no fruit.'],
+        ['Juice of the day', 'Each day shows its lunch juice and dinner juice (the next juice in the list) above the boxes. Change → pick the lunch juice → Save sets it for that rotation day (every 30 days it comes back). Customers see it on the menu and checkout, and new Assorted juices orders follow it. Orders already paid keep their juices. Juices are still paid add-ons, not part of the box.'],
       ],
     },
     href: '/menu',
-    keywords: 'menu change dish swap replace holiday closure leave festival rotation tomorrow dish edit inline box calendar',
+    keywords: 'menu change dish swap replace holiday closure leave festival rotation tomorrow dish edit inline box calendar juice of the day assorted juices fruit cut fruits seasonal mango',
   },
   {
     id: 'dishes', section: 'kitchen', title: 'Dishes',
